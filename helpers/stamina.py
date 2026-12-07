@@ -48,9 +48,11 @@ async def adjust_and_check_stamina(
     player_rank: int,
     now: Optional[int] = None,
     auto_max_clamp: bool = False,
+    allow_overflow: bool = False,
 ) -> bool:
     """Recover-then-apply ``delta`` stamina atomically. Returns True on success, False if it
     would go below 0 (or exceed max in strict mode). Pass delta<0 to consume, >0 to recover.
+    ``allow_overflow`` lets a positive delta go above max (rank-up refills).
     """
     if now is None:
         now = int(time.time() * _MICRO)
@@ -62,6 +64,7 @@ async def adjust_and_check_stamina(
             recovery_micros(),
             now,
             auto_max_clamp,
+            allow_overflow,
         )
     )
     return row is not None

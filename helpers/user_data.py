@@ -17,6 +17,9 @@ if TYPE_CHECKING:
 
 _UNIX = datetime.datetime(1970, 1, 1)
 
+_JST_MICROS = 9 * 60 * 60 * 1_000_000
+_JST_FIELDS = {("User", "maxStaminaRestoredAt"), ("JewelShop", "rePurchaseDate")}
+
 
 def iso_to_timestamp(s: str) -> msgpack.Timestamp:
     date, _, frac = s.partition(".")
@@ -79,6 +82,8 @@ def _to_array(type_name: str, value: dict) -> list:
         info = cm.get(camel)
         if info:
             key, base, is_array, kind, nn = info
+            if (type_name, camel) in _JST_FIELDS and isinstance(val, int) and val > 0:
+                val += _JST_MICROS
             arr[key] = _conv(base, is_array, kind, val)
     for key, _attr, base, _is_array, kind, nn in keys:
         if arr[key] is None and not nn:

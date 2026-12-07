@@ -393,6 +393,7 @@ def adjust_user_stamina_atomic(
     interval_micros: int,
     now_micros: int,
     auto_max_clamp: bool = False,
+    allow_overflow: bool = False,
 ) -> SelectQuery[UserModel]:
     """Atomically recover-then-adjust the caller's stamina in a single statement, so
     concurrent requests can't corrupt it. ``currentStamina`` + ``maxStaminaRestoredAt``
@@ -403,6 +404,7 @@ def adjust_user_stamina_atomic(
     - Strict mode (``auto_max_clamp=False``): succeeds only if the result is >= 0 and, for a
       positive delta, <= ``max_stamina``. Consuming below 0 fails (no row returned).
     - Clamp mode: a positive delta that would exceed ``max_stamina`` is capped to it.
+    - Overflow mode (``allow_overflow``): a positive delta may go above ``max_stamina``.
     - Recovery items may overfill above max; effective stamina at/above max never regenerates.
     - Returns 1 row (the updated User) on success, 0 rows on failure.
     """
@@ -411,10 +413,11 @@ def adjust_user_stamina_atomic(
         """
         WITH p AS (
             SELECT $1::bigint AS uid, $2::int AS delta, $3::int AS maxst,
-                   $4::bigint AS interval, $5::bigint AS now, $6::boolean AS clamp
+                   $4::bigint AS interval, $5::bigint AS now, $6::boolean AS clamp,
+                   $7::boolean AS overflow
         ),
         eff AS (
-            SELECT u.*, p.delta, p.maxst, p.interval, p.now, p.clamp,
+            SELECT u.*, p.delta, p.maxst, p.interval, p.now, p.clamp, p.overflow,
                 CASE
                     WHEN u."currentStamina" >= p.maxst THEN u."currentStamina"
                     WHEN p.interval <= 0 OR p.now >= u."maxStaminaRestoredAt" THEN p.maxst
@@ -443,7 +446,7 @@ def adjust_user_stamina_atomic(
         FROM calc c
         WHERE u2."userId" = c."userId"
           AND c.new_st >= 0
-          AND (c.clamp OR c.delta <= 0 OR c.new_st <= c.maxst)
+          AND (c.clamp OR c.overflow OR c.delta <= 0 OR c.new_st <= c.maxst)
         RETURNING u2.*
         """,
         user_id,
@@ -452,6 +455,7 @@ def adjust_user_stamina_atomic(
         interval_micros,
         now_micros,
         auto_max_clamp,
+        allow_overflow,
     )
 
 

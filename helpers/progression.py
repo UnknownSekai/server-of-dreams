@@ -120,7 +120,9 @@ async def rank_xp(s: State, amount: int) -> PlayerRankPointResult:
         restore += max_stamina(rank)
     await s.update("User", row, playerRank=rank, currentRankPoint=balance)
     if restore:
-        await adjust_and_check_stamina(s.conn, s.uid, restore, rank)
+        await adjust_and_check_stamina(
+            s.conn, s.uid, restore, before, allow_overflow=True
+        )
         s.tables.pop("User", None)
         row = await s.one("User")
         s.dirty[("User", row["id"])] = row.copy()
