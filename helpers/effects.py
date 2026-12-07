@@ -382,9 +382,7 @@ def component_flat_bonus(effects: list) -> tuple:
     )
 
 
-_BASE_MAX_PRINCIPAL = (
-    1000
-)
+_BASE_MAX_PRINCIPAL = 1000
 
 
 def max_principal(effects: list) -> int:
@@ -402,9 +400,7 @@ def max_principal(effects: list) -> int:
         v = _detail_value(em, lv)
         if int(em.calculation_type) == int(CalculationTypes.FixedAddition):
             flat += v
-        elif int(em.calculation_type) == int(
-            CalculationTypes.PercentageAddition
-        ):
+        elif int(em.calculation_type) == int(CalculationTypes.PercentageAddition):
             pct += v
     return int(_BASE_MAX_PRINCIPAL * (1 + pct / 10000) + flat)
 

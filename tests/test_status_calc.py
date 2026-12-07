@@ -50,9 +50,7 @@ class TestStatusCalculation(unittest.TestCase):
                 "Slot 1 (Kokona)",
                 (9623, 11780, 10950),
                 (1500, 0, 0),
-                {
-                    int(EffectSourceTypes.Other): (600, 600, 600)
-                },
+                {int(EffectSourceTypes.Other): (600, 600, 600)},
                 {
                     int(EffectSourceTypes.Album): 4500,
                     int(EffectSourceTypes.Poster): 15500,

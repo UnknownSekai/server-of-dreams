@@ -60,9 +60,7 @@ async def create_default_user_data(conn, user_id: int, name: str) -> None:
                 row["id"] = random.randint(1_000_000, 999_999_999)
             if type_name == "DailyLimit":
                 row["lastRefreshedAt"] = now
-            if (
-                type_name == "Inbox"
-            ):
+            if type_name == "Inbox":
                 row["sentAt"] = now
                 row["receiveLimitAt"] = now + _INBOX_TTL_MICROS
             query = upsert(user_id, row)

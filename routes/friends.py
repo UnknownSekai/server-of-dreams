@@ -62,9 +62,7 @@ async def friends_cancel_friend_request(
         async with app.acquire_db() as conn:
             target = await resolve_user_id(conn, targetUserId)
             if target is not None:
-                await conn.execute(
-                    remove_request(user_id, target)
-                )
+                await conn.execute(remove_request(user_id, target))
     return respond(BooleanResult(is_success=True))
 
 
@@ -78,9 +76,7 @@ async def friends_deny_friend_request(
         async with app.acquire_db() as conn:
             from_id = await resolve_user_id(conn, fromUserId)
             if from_id is not None:
-                await conn.execute(
-                    remove_request(from_id, user_id)
-                )
+                await conn.execute(remove_request(from_id, user_id))
     return respond(BooleanResult(is_success=True))
 
 

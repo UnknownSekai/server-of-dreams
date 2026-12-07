@@ -44,9 +44,7 @@ def _adjustment(rate: float) -> float:
     if rate >= _ADJUSTMENTS[0][0]:
         return _ADJUSTMENTS[0][1]
     if rate <= _ADJUSTMENTS[-1][0]:
-        return _ADJUSTMENTS[-1][
-            1
-        ]
+        return _ADJUSTMENTS[-1][1]
     for (hi_r, hi_a), (lo_r, lo_a) in zip(_ADJUSTMENTS, _ADJUSTMENTS[1:]):
         if lo_r <= rate <= hi_r:
             return lo_a + (rate - lo_r) / (hi_r - lo_r) * (hi_a - lo_a)

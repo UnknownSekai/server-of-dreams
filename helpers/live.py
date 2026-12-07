@@ -293,9 +293,7 @@ class _SenseLightsManager:
         self.free: int = 0
         self.required = required
         self.required_free = required_free
-        self.required_count = (
-            sum(required.values()) + required_free
-        )
+        self.required_count = sum(required.values()) + required_free
 
     def clear(self) -> None:
         for k in self.fixed:
@@ -310,9 +308,7 @@ class _SenseLightsManager:
             if light == SenseLightTypes.Variable:
                 self.lights.append(light)
                 added.append(light)
-            elif self.required.get(light, 0) > self.fixed.get(
-                light, 0
-            ):
+            elif self.required.get(light, 0) > self.fixed.get(light, 0):
                 self.lights.append(light)
                 self.fixed[light] += 1
                 added.append(light)
@@ -517,9 +513,7 @@ async def build_live_unit(conn, user_id: int, party_id: int, live_master_id: int
             slot.bonusAbilityEnableFlags,
             is_leader=(slot.position == leader_position),
         )
-        if (
-            cm is not None and ch is not None
-        ):
+        if cm is not None and ch is not None:
             eff = eff + bloom_effects(
                 cm.bloom_bonus_group_master_id, ch.talentStage, comp
             )
@@ -634,9 +628,7 @@ async def build_live_unit(conn, user_id: int, party_id: int, live_master_id: int
                 )
             )
         start_effects_all += start_effects(full, ch.id, len(start_effects_all))
-        if (
-            slot.position == leader_position and sam is not None
-        ):
+        if slot.position == leader_position and sam is not None:
             star_act = StarAct(
                 score_factor=sam.acquirable_score_percent,
                 actor_id=ch.id,

@@ -508,9 +508,7 @@ async def lives_start(request: Request):
         async with app.acquire_db() as conn:
             user = await conn.fetchrow(get_users(user_id))
             stamina_cost = (
-                _stamina_cost(
-                    payload.live_master_id, payload.stamina_consumption_ratio
-                )
+                _stamina_cost(payload.live_master_id, payload.stamina_consumption_ratio)
                 if payload.use_stamina and not _is_long_version(payload.live_master_id)
                 else 0
             )
@@ -572,9 +570,7 @@ async def lives_start_multi_live(request: Request):
         async with app.acquire_db() as conn:
             user = await conn.fetchrow(get_users(user_id))
             stamina_cost = (
-                _stamina_cost(
-                    payload.live_master_id, payload.stamina_consumption_ratio
-                )
+                _stamina_cost(payload.live_master_id, payload.stamina_consumption_ratio)
                 if user is not None
                 and payload.use_stamina
                 and not _is_long_version(payload.live_master_id)

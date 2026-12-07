@@ -950,9 +950,7 @@ class Inbox(BaseModel):
     sentAt = BigIntegerField(constraints=[SQL("DEFAULT 0")])
     receivedAt = BigIntegerField(null=True)
     receiveLimitAt = BigIntegerField(constraints=[SQL("DEFAULT 0")])
-    checked = BooleanField(
-        constraints=[SQL("DEFAULT false")]
-    )
+    checked = BooleanField(constraints=[SQL("DEFAULT false")])
 
     class Meta:
         table_name = "inbox"

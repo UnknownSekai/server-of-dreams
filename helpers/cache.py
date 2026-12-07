@@ -9,9 +9,7 @@ _DIR = Path(__file__).resolve().parent.parent / "_data" / "masterdata"
 cache = MasterData()
 
 _SERVICE_END_BOUNDARIES = {1790658000, 1790690400}
-_PERMANENT_END = (
-    "2100-01-01T00:00:00+00:00"
-)
+_PERMANENT_END = "2100-01-01T00:00:00+00:00"
 _EPOCH_UTC = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
 
 

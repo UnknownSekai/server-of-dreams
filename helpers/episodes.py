@@ -74,9 +74,7 @@ def episode_result(episode_id: int) -> Optional[EpisodeResult]:
         return None
     _build_meta()
     meta = _EPISODE_META.get(episode_id)
-    if (
-        meta is None
-    ):
+    if meta is None:
         meta = _local_meta(episode_id)
         if meta is None:
             return None
@@ -91,12 +89,8 @@ def episode_result(episode_id: int) -> Optional[EpisodeResult]:
 
 _CATALOGUE_ITEM_CATEGORY = 13
 
-_READ_REWARDS: dict = (
-    {}
-)
-_READALL_REWARDS: dict = (
-    {}
-)
+_READ_REWARDS: dict = {}
+_READALL_REWARDS: dict = {}
 
 
 def _build_rewards() -> None:

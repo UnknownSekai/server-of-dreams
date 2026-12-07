@@ -142,9 +142,7 @@ class MusicProgress:
         self, music_master_id: int, stored: int, stella_released: bool
     ) -> int:
         if stored == int(OlivierReleaseStatuses.Released):
-            return int(
-                OlivierReleaseStatuses.Released
-            )
+            return int(OlivierReleaseStatuses.Released)
         if not stella_released:
             return int(OlivierReleaseStatuses.None_)
         olivier = _chart(music_master_id, MusicDifficulties.Olivier)
