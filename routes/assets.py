@@ -26,10 +26,6 @@ def _octet(result) -> Response:
     )
 
 
-# Notation charts + music_config, served under /production/Notations/{music}/{file}.enc.
-# This 3-segment path must be matched here -- otherwise redirect_slashes rewrites it and the
-# client tries to AES-decrypt a redirect body (crash in SymmetricTransform). We hand back the
-# raw encrypted bytes (local if downloaded, else a redirect to the real CDN).
 @router.get("/production/Notations/{music_id}/{filename}", name="Assets_Notation")
 async def asset_notation(music_id: str, filename: str) -> Response:
     if local_assets_enabled():
@@ -39,10 +35,6 @@ async def asset_notation(music_id: str, filename: str) -> Response:
     return RedirectResponse(official_notation_url(music_id, filename), status_code=302)
 
 
-# Static content (event/gacha banner textures) the client fetches from static_content_url
-# (.../production/static-assets), NOT from the Addressables asset_url. Must be matched before
-# the generic /production/{kind}/... route below (else kind=static-assets mis-parses). Served
-# raw (png/astc.gz): local when downloaded, else a redirect to the official CDN.
 @router.get("/production/static-assets/{filepath:path}", name="Assets_StaticContent")
 async def asset_static_content(filepath: str) -> Response:
     if local_assets_enabled():
@@ -52,12 +44,6 @@ async def asset_static_content(filepath: str) -> Response:
     return RedirectResponse(official_static_url(filepath), status_code=302)
 
 
-# Everything the client fetches from assets-e (redirected here). kind is
-# 2d-assets|3d-assets|cri-assets, platform Android|iOS.
-#   catalog_<ver>.json.br  -> brotli of the local catalog json
-#   catalog_<ver>.hash     -> spookyhash-128 of the local catalog json
-#   <group>/<name>.bundle  -> local file when local_assets is on, else a redirect to
-#                             the official CDN (the mitm turns that 3xx into a passthrough)
 @router.get(
     "/production/{kind}/{platform}/{version}/{filepath:path}", name="Assets_Production"
 )

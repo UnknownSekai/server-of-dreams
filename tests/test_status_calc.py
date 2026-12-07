@@ -21,18 +21,11 @@ from models.enums import EffectTypes
 
 class TestStatusCalculation(unittest.TestCase):
     def test_character_base_status(self):
-        # Mock CharacterMaster with min_level_status: Vocal=53, Expr=66, Conc=61
         cm = MagicMock()
         cm.min_level_status.vocal = 53
         cm.min_level_status.expression = 66
         cm.min_level_status.concentration = 61
 
-        # Level 300 (status_level = 15084 -> 150.84), Awakening 1 (+10%), Side story = 5
-        # Base: (53+5)=58, (66+5)=71, (61+5)=66
-        # Formula: floor(base * sl * factor)
-        # Vocal: floor(58 * 150.84 * 1.10) = floor(9623.592) = 9623
-        # Expr: floor(71 * 150.84 * 1.10) = floor(11780.604) = 11780
-        # Conc: floor(66 * 150.84 * 1.10) = floor(10950.984) = 10950
         from helpers import live
 
         orig_status_level = live._status_level
@@ -52,25 +45,24 @@ class TestStatusCalculation(unittest.TestCase):
             live._status_level = orig_status_level
 
     def test_slot_status_all_five_slots(self):
-        # Verification test cases covering 5 standard party slots
         slots_data = [
             (
                 "Slot 1 (Kokona)",
                 (9623, 11780, 10950),
-                (1500, 0, 0),  # Album +700, Acc +800 Vocal
+                (1500, 0, 0),
                 {
                     int(EffectSourceTypes.Other): (600, 600, 600)
-                },  # Circle +6% to all stats
+                },
                 {
-                    int(EffectSourceTypes.Album): 4500,  # Album +45%
-                    int(EffectSourceTypes.Poster): 15500,  # Poster +155%
+                    int(EffectSourceTypes.Album): 4500,
+                    int(EffectSourceTypes.Poster): 15500,
                 },
                 (35100, 37457, 34820, 107377),
             ),
             (
                 "Slot 2 (Kathrina)",
                 (11448, 10785, 10121),
-                (0, 800, 0),  # Acc +800 Expr
+                (0, 800, 0),
                 {int(EffectSourceTypes.Other): (600, 600, 600)},
                 {
                     int(EffectSourceTypes.Album): 4500,
@@ -81,7 +73,7 @@ class TestStatusCalculation(unittest.TestCase):
             (
                 "Slot 3 (Yae)",
                 (10287, 10950, 11116),
-                (0, 0, 800),  # Acc +800 Conc
+                (0, 0, 800),
                 {int(EffectSourceTypes.Other): (600, 600, 600)},
                 {
                     int(EffectSourceTypes.Album): 4500,
@@ -94,7 +86,7 @@ class TestStatusCalculation(unittest.TestCase):
                 (10453, 10950, 10950),
                 (0, 0, 0),
                 {
-                    int(EffectSourceTypes.Poster): (6600, 0, 0),  # Poster +66% Vocal
+                    int(EffectSourceTypes.Poster): (6600, 0, 0),
                     int(EffectSourceTypes.Other): (600, 600, 600),
                 },
                 {
@@ -137,7 +129,6 @@ class TestStatusCalculation(unittest.TestCase):
         self.assertEqual(total_party_status, 544381)
 
     def test_effect_extraction_helpers(self):
-        # Create mock effect master objects
         def make_eff(eff_type, calc_type, val, range_val=1):
             em = MagicMock()
             em.type = eff_type
@@ -189,24 +180,19 @@ class TestStatusCalculation(unittest.TestCase):
             ),
         ]
 
-        # Base stat bonus (type 3)
         self.assertEqual(base_stat_bonus(effects), (50, 40, 30))
 
-        # Component flat bonus (type 3)
         self.assertEqual(component_flat_bonus(effects), (400, 300, 200))
 
-        # Component percent by source (type 1)
         comp_pcts = component_percent_bonuses_by_source(effects)
         self.assertIn(int(EffectSourceTypes.Poster), comp_pcts)
         self.assertEqual(comp_pcts[int(EffectSourceTypes.Poster)], (1500, 0, 0))
 
-        # Performance percent by source (type 1)
         perf_pcts = performance_percent_bonuses_by_source(effects)
         self.assertEqual(perf_pcts[int(EffectSourceTypes.Album)], 2500)
         self.assertEqual(perf_pcts[int(EffectSourceTypes.Poster)], 5000)
 
     def test_capping_order_by_source_priority(self):
-        # When limits are reached, earlier sources in priority order get allocated first
         def make_eff(eff_type, calc_type, val):
             em = MagicMock()
             em.type = eff_type
@@ -217,8 +203,6 @@ class TestStatusCalculation(unittest.TestCase):
             em.details = [detail]
             return em
 
-        # Normal cap is 20000 (200%). If Album has 15000 and Poster has 10000,
-        # Album should get 15000 and Poster should be capped to 5000 (remaining cap).
         effects = [
             AppliedEffect(
                 make_eff(EffectTypes.PerformanceUp, 1, 15000),
@@ -238,7 +222,6 @@ class TestStatusCalculation(unittest.TestCase):
     def test_accessory_fixed_effects(self):
         from helpers import effects
 
-        # Mock accessory effect & effect master
         em_fixed = MagicMock()
         em_fixed.id_ = 1001
         em_fixed.type = EffectTypes.PerformanceUp
@@ -286,7 +269,6 @@ class TestStatusCalculation(unittest.TestCase):
                 poster=None,
                 comp=None,
             )
-            # Both fixed (1001) and random (1002) should be collected
             self.assertEqual(len(collected), 2)
             self.assertEqual(collected[0][0].id_, 1001)
             self.assertEqual(collected[0][1], 10)
@@ -358,14 +340,13 @@ class TestStatusCalculation(unittest.TestCase):
         em.calculation_type = CalculationTypes.Multiplication
         detail = MagicMock()
         detail.level = 14
-        detail.value = 200.0  # 200% -> 2.0x
+        detail.value = 200.0
         em.details = [detail]
 
         effs = [AppliedEffect(em, 14, EffectSourceTypes.Poster)]
         mult = final_performance_multiplier(effs)
         self.assertEqual(mult, 2.0)
 
-        # Verify _calculate_slot_status with multiplier
         status = _calculate_slot_status(
             char_status=(10000, 10000, 10000),
             flat_bonuses=(0, 0, 0),
@@ -383,7 +364,6 @@ class TestStatusCalculation(unittest.TestCase):
         from helpers.live import _live_time_event, _star_act_condition
         from models.enums import FireTimingTypes, SenseLightTypes
 
-        # Mock light decrease effect (e.g. DecreaseRequireAmplificationLight -1)
         em_dec = MagicMock()
         em_dec.type = EffectTypes.DecreaseRequireAmplificationLight
         detail_dec = MagicMock()
@@ -396,7 +376,6 @@ class TestStatusCalculation(unittest.TestCase):
         )
         self.assertEqual(reductions.get(SenseLightTypes.Amplification), 1)
 
-        # Mock start lights (FireTimingTypes.StartLive)
         em_light = MagicMock()
         em_light.fire_timing_type = FireTimingTypes.StartLive
         em_light.type = EffectTypes.AddSenseLightAmplification
@@ -412,10 +391,7 @@ class TestStatusCalculation(unittest.TestCase):
             lights, [SenseLightTypes.Amplification, SenseLightTypes.Amplification]
         )
 
-        # Test _live_time_event with opening star act condition
-        # Condition: Amplification=2, Support=1, Free=0
         req = {SenseLightTypes.Amplification: 2, SenseLightTypes.Support: 1}
-        # Initial lights: [Amplification, Amplification, Support]
         init_lights = [
             SenseLightTypes.Amplification,
             SenseLightTypes.Amplification,
@@ -429,7 +405,6 @@ class TestStatusCalculation(unittest.TestCase):
             star_act_condition=(req, 0),
             initial_lights=init_lights,
         )
-        # Event at timing 0 should be opening star act
         self.assertGreater(len(lte.timings), 0)
         t0 = lte.timings[0]
         self.assertEqual(t0.timing_seconds, 0)

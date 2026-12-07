@@ -1,31 +1,3 @@
-"""Handlers for the realtime StreamingHubs.
-
-Each handler takes ``(session, args)`` and returns the value to send back:
-
-* ``None`` or a list  -- the response body (void methods answer with nil);
-* :data:`UNHANDLED`   -- no such method here, the dispatcher replies UNIMPLEMENTED;
-* :class:`HubError`   -- an error response carrying a gRPC status.
-
-Every request gets a response -- the capture shows even void methods answered with
-``[MessageId, MethodId, nil]`` -- and state changes are ALSO fanned out to the room
-as receiver callbacks, including to the member who caused them, because that
-broadcast is what the client's UI renders from.
-
-The sequence implemented here is the one a captured live session produced::
-
-    CreatePrivateHallAsync / JoinPublicHallAsync / JoinPrivateHallWithKeyCodeAsync
-      -> MultiLiveJoinResult (+ OnJoin to the room)
-    FetchUsersAsync -> MultiLiveFetchUsersResult (host id, roster, can-open)
-    ReadyForDecideMember -> OnReadyDecideMember
-    DecideMemberAsync (host only) -> OnReadyGroup + OnGoGame
-    SelectMusicAsync -> OnSelectMusic;  SelectDifficultyAsync -> OnSelectDifficulty
-    ReadyGameAsync / BeforeGameCalculateAsync / StartGameAsync -> OnPlayGame
-    SyncInGameStatusAsync -> OnSyncInGameStatus (~3 s timer, fan-out)
-    ExitGameAsync -> OnSyncGameResult + OnExitGameAnyOne
-    EntryFinalResultAsync -> OnExitAllGames
-    ContinuePlayAsync -> a fresh MultiLiveJoinResult for the same hall
-"""
-
 from __future__ import annotations
 
 import logging
@@ -41,7 +13,6 @@ from realtime.state import MAX_MEMBERS, HubRegistry, HubSession, Room
 
 logger = logging.getLogger("sod.realtime")
 
-# gRPC status codes
 GRPC_UNKNOWN = 2
 GRPC_UNIMPLEMENTED = 12
 GRPC_INTERNAL = 13
@@ -50,7 +21,7 @@ GRPC_INTERNAL = 13
 class _Unhandled:
     """Sentinel: this hub has no handler for the method."""
 
-    def __repr__(self) -> str:  # pragma: no cover - debugging aid
+    def __repr__(self) -> str:  # pragma: no cover
         return "UNHANDLED"
 
 
@@ -68,16 +39,12 @@ class HubError:
         self.message = message
 
 
-# --------------------------------------------------------------------------- #
-# MultiLive
-# --------------------------------------------------------------------------- #
 class MultiLiveHubHandler:
     """Implements ``IMultiLiveHub`` against :class:`HubRegistry`."""
 
     def __init__(self, registry: HubRegistry):
         self.registry = registry
 
-    # -- dispatch ---------------------------------------------------------- #
     def handle(self, method: str, session: HubSession, args) -> Any:
         fn = _MULTI_LIVE_ROUTES.get(method)
         if fn is None:
@@ -104,11 +71,8 @@ class MultiLiveHubHandler:
                 member.member_id,
                 room.hall_id,
             )
-        # The old room is left for the grace period rather than deleted, so a client
-        # that comes back to it still finds its seat.
         self.registry.reap_empty_rooms()
 
-    # -- join paths -------------------------------------------------------- #
     def create_private_hall(self, session: HubSession, args):
         p = D.read_create_private_hall(args)
         self._detach(session)
@@ -167,8 +131,6 @@ class MultiLiveHubHandler:
         public: bool = False,
         key_code: int = 0,
     ):
-        # Re-joining a room the same account already sits in reuses the seat rather
-        # than taking a second one, which is what a reconnect looks like.
         existing = room.member_for_user(session.user_id)
         if existing is not None:
             room.bind(existing, session)
@@ -187,7 +149,6 @@ class MultiLiveHubHandler:
                 live_setting_master_id=room.live_setting_master_id,
                 restriction_finished_at=None,
             )
-        # A different hall means leaving the previous one first.
         if self.registry.room_of(session) is not room:
             self._detach(session)
         if len(room.members) >= MAX_MEMBERS:
@@ -196,11 +157,8 @@ class MultiLiveHubHandler:
             )
         member = room.add_member(session)
         _apply_profile(session, p)
-        # Joining a room whose game already started means sitting out the round.
         session.is_afk = room.game_started
 
-        # Everyone else learns about the new member. The joiner learns about the
-        # others from its own FetchUsersAsync, which is why it is excluded here.
         self.registry.broadcast_to_room(
             room, "OnJoin", session.to_user(member.member_id), exclude=member.member_id
         )
@@ -212,8 +170,6 @@ class MultiLiveHubHandler:
             len(room.members),
         )
 
-        # When the room reaches full capacity (4 members), automatically advance
-        # to music selection for both public and private rooms.
         if len(room.members) >= MAX_MEMBERS:
             logger.info(
                 "room %s reached full capacity (%d members) -> auto deciding roster",
@@ -224,8 +180,6 @@ class MultiLiveHubHandler:
 
         return D.multi_live_join_result(
             error_code=D.MultiLiveJoinErrorCodes.None_,
-            # A captured public join replies with a NIL hall id: public rooms are
-            # addressed server-side, only private ones expose an id.
             hall_id=None if public else room.hall_id,
             member_id=member.member_id,
             key_code=0 if public else (key_code or room.key_code),
@@ -233,7 +187,6 @@ class MultiLiveHubHandler:
             restriction_finished_at=None,
         )
 
-    # -- lobby ------------------------------------------------------------- #
     def fetch_users(self, session: HubSession, args):
         room = self._room(session)
         if room is None:
@@ -297,7 +250,6 @@ class MultiLiveHubHandler:
                 icon_frame_master_id=0,
             )
             self.registry.add_invitation(friend_id, invitation)
-            # Push it live if that friend happens to be connected.
             for friend_session in self.registry.sessions_for_user(friend_id):
                 friend_session.broadcast(
                     "OnNotifyInviteMultiLiveFromFriend", invitation
@@ -310,7 +262,6 @@ class MultiLiveHubHandler:
             )
         return None
 
-    # -- member selection -------------------------------------------------- #
     def _do_decide_member(self, room: Room) -> None:
         """Commit the roster and move everyone on to music selection."""
         for _member_id, connected in room.active_sessions():
@@ -343,9 +294,6 @@ class MultiLiveHubHandler:
             [session.member_id, session.is_ready_decide_member],
         )
 
-        # In a public room, when multiple members are present and all active connected
-        # members have pressed 準備完了 (is_ready_decide_member=True), automatically
-        # advance to music selection. If only 1 player is in the room, do not advance.
         if not room.is_private and session.is_ready_decide_member:
             active = list(room.active_sessions())
             if len(active) >= 2 and all(s.is_ready_decide_member for _mid, s in active):
@@ -378,7 +326,6 @@ class MultiLiveHubHandler:
         self._do_decide_member(room)
         return None
 
-    # -- music / difficulty ------------------------------------------------ #
     def select_music(self, session: HubSession, args):
         p = D.read_select_music(args)
         room = self._room(session)
@@ -388,7 +335,6 @@ class MultiLiveHubHandler:
         session.is_random_music = p["is_random"]
         session.is_afk = p["is_afk"]
         session.status = D.MultiLiveUserStatus.SelectedMusic
-        # The drawn song becomes the room's song: everyone plays the same chart.
         if not p["is_random"] and p["music_id"]:
             room.selected_music_id = p["music_id"]
         self.registry.broadcast_to_room(
@@ -431,7 +377,6 @@ class MultiLiveHubHandler:
         room.selected_music_id = lot_music_id
 
         if not room.multi_live_id:
-            # Generate unique multi_live_id timestamp-based
             room.multi_live_id = int(time.time() * 1000) % 2_000_000_000
 
         logger.info(
@@ -467,7 +412,6 @@ class MultiLiveHubHandler:
         )
         self._try_lot_music(room)
 
-        # When all active connected members have selected difficulty, broadcast OnGoGame
         active = list(room.active_sessions())
         all_diff = bool(active) and all(s.difficulty > 0 for _mid, s in active)
         if all_diff and not getattr(room, "_go_game_sent", False):
@@ -479,7 +423,6 @@ class MultiLiveHubHandler:
 
         return None
 
-    # -- game lifecycle ---------------------------------------------------- #
     def ready_game(self, session: HubSession, args):
         room = self._room(session)
         if room is None:
@@ -578,7 +521,6 @@ class MultiLiveHubHandler:
                 s.is_ready_decide_member = False
                 s.status = D.MultiLiveUserStatus.ExitGame
 
-        # Calculate MVP member ID(s) based on highest live score
         max_score = -1
         mvp_ids: list[int] = []
         for _mid, s in room.active_sessions():
@@ -598,7 +540,6 @@ class MultiLiveHubHandler:
         event_name = (
             "OnExitAllGamesForTeamChallenge" if is_team_challenge else "OnExitAllGames"
         )
-        # Client signature: OnExitAllGames(int[] mvpMemberIds, MultiLiveFetchUsersResult multiLiveFetchUsersResult)
         self.registry.broadcast_to_room(room, event_name, [mvp_ids, fetch_result])
         logger.info(
             "room %s: final results shown (mvp: %s, users: %d)",
@@ -632,7 +573,6 @@ class MultiLiveHubHandler:
         room._go_game_sent = False
         room._lot_music_sent = False
 
-        # When continuing play, the room becomes private even if it was previously public
         room.is_private = True
         if not room.key_code:
             from realtime.state import _key_code_for
@@ -651,7 +591,6 @@ class MultiLiveHubHandler:
             session.to_user(session.member_id),
             exclude=session.member_id,
         )
-        # Notify the continuing session of other members who are already ready in the lobby
         for mid, s in room.active_sessions():
             if mid != session.member_id and s.is_ready_decide_member:
                 session.broadcast("OnReadyDecideMember", [mid, True])
@@ -664,7 +603,6 @@ class MultiLiveHubHandler:
             restriction_finished_at=None,
         )
 
-    # -- team challenge ---------------------------------------------------- #
     def select_goal_difficulty_for_team_challenge(self, session: HubSession, args):
         room = self._room(session)
         if room is None:
@@ -690,7 +628,6 @@ class MultiLiveHubHandler:
         )
         return None
 
-    # -- helper ------------------------------------------------------------ #
     def _room(self, session: HubSession) -> Optional[Room]:
         return self.registry.room_of(session)
 
@@ -721,9 +658,6 @@ _MULTI_LIVE_ROUTES = {
 }
 
 
-# --------------------------------------------------------------------------- #
-# Circle
-# --------------------------------------------------------------------------- #
 class CircleHubHandler:
     """Implements ``ICircleHub`` -- circle chat and activity logs.
 
@@ -734,8 +668,6 @@ class CircleHubHandler:
 
     def __init__(self, registry: HubRegistry):
         self.registry = registry
-        # Wire-shaped entries, so GetChatsAsync can hand back exactly what
-        # OnReceiveChat broadcast -- no second serialisation path to keep in sync.
         self.chats: list[list] = []
         self.activity_logs: list[list] = []
         self.read_watermark: int = 0
@@ -746,7 +678,6 @@ class CircleHubHandler:
             return UNHANDLED
         return fn(self, session, args)
 
-    # -- ICircleHub.JoinAsync ---------------------------------------------- #
     def join(self, session: HubSession, args):
         """Join the circle's realtime channel.
 
@@ -778,11 +709,8 @@ class CircleHubHandler:
             icon_frame_master_id=p["icon_frame_master_id"],
         )
         self.chats.append(payload)
-        # Broadcast FIRST so the sender receives its own message the same way it
-        # receives everyone else's; the client renders from the broadcast.
         for member in self.registry.circle_sessions():
             member.broadcast("OnReceiveChat", payload)
-        # 0 = success; the client checks it before clearing its input box.
         return [0]
 
     def get_chats(self, session: HubSession, args):
@@ -832,9 +760,6 @@ _CIRCLE_ROUTES = {
 }
 
 
-# --------------------------------------------------------------------------- #
-# Common
-# --------------------------------------------------------------------------- #
 class CommonHubHandler:
     """Implements ``ICommonHub`` -- friend invitations for multi-live."""
 
@@ -870,9 +795,6 @@ _COMMON_ROUTES = {
 }
 
 
-# --------------------------------------------------------------------------- #
-# Shared helpers
-# --------------------------------------------------------------------------- #
 def _apply_profile(session: HubSession, p: dict) -> None:
     """Copy the identity fields a join/create request carries onto the session."""
     name = p.get("user_name")
@@ -912,7 +834,7 @@ def _as_user_id(raw) -> Optional[int]:
         return raw
     if not isinstance(raw, str):
         return None
-    if raw.isdigit() and len(raw) != 10:  # already a userId, not a hash
+    if raw.isdigit() and len(raw) != 10:
         return int(raw)
     return unhash_id(raw)
 

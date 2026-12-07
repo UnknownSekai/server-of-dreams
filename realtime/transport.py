@@ -1,23 +1,3 @@
-"""The realtime transport: an HTTP/2 server that speaks MagicOnion StreamingHub.
-
-The game reaches this over TLS on a host the client trusts. A StreamingHub call is
-one long-lived bidirectional stream, so the rules are different from a normal
-HTTP/2 handler:
-
-* the response must start as soon as HEADERS arrive, **before** any request body,
-  because the client sends ``end_stream=false`` with an empty body and waits;
-* a request body may never arrive at all -- ``Connect`` is a stream, not a
-  request/response pair;
-* the server writes a marker frame first (see ``framing.MARKER_PAYLOAD``) so a
-  reverse proxy flushes the headers instead of buffering;
-* the stream stays open until the client goes away, and messages flow both ways
-  for as long as it lives.
-
-Implemented on ``h2`` directly rather than through an ASGI server: uvicorn would
-buffer the body and reproduce exactly the hang that made this channel
-uncapturable through mitmproxy.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -35,8 +15,6 @@ from realtime import methods as M
 
 logger = logging.getLogger("sod.realtime")
 
-# 8 MB. A StartMultiLive-class reply is large, and the 64 KB default window stalls
-# a long transfer part-way through.
 WINDOW = 8 * 1024 * 1024
 
 
@@ -56,8 +34,6 @@ class HubStream:
         self.path = path
         self.hub = M.hub_for_path(path)
         self.session: Any = None
-        # The request headers, kept because ``authorization`` carries the account
-        # token -- the only place a hub connection identifies its user.
         self.headers: dict[str, str] = {}
         self.closed = False
         self._lock = asyncio.Lock()
@@ -73,7 +49,6 @@ class HubStream:
             return value[7:].strip()
         return value.strip()
 
-    # -- outbound ---------------------------------------------------------- #
     def send_payload(self, payload: bytes) -> None:
         """Queue one MagicOnion frame onto the stream."""
         if self.closed:
@@ -84,7 +59,6 @@ class HubStream:
         async with self._lock:
             self.send_payload(payload)
 
-    # -- inbound ----------------------------------------------------------- #
     def on_data(self, data: bytes) -> list[bytes]:
         """Feed request bytes; return the decoded payloads found."""
         out: list[bytes] = []
@@ -130,7 +104,6 @@ class HubConnection:
         try:
             self.conn.send_data(stream_id, data)
         except h2.exceptions.StreamClosedError:
-            # The client hung up between our check and this write; not an error.
             return
         self._flush()
 
@@ -151,7 +124,6 @@ class HubConnection:
     def receive(self, data: bytes):
         """Feed bytes from the socket; returns h2 events."""
         events = self.conn.receive_data(data)
-        # Acknowledge flow control so a long in-game sync stream keeps flowing.
         for ev in events:
             if isinstance(ev, h2.events.DataReceived):
                 try:
@@ -207,7 +179,6 @@ class RealtimeServer:
             await self._server.wait_closed()
             self._server = None
 
-    # -- connection handling ----------------------------------------------- #
     async def _handle_client(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
@@ -224,7 +195,7 @@ class RealtimeServer:
                     await self._on_event(connection, ev)
         except (asyncio.IncompleteReadError, ConnectionResetError):
             pass
-        except Exception as exc:  # pragma: no cover - transport level
+        except Exception as exc:  # pragma: no cover
             logger.warning("realtime connection error from %s: %r", peer, exc)
         finally:
             for stream in list(connection.streams.values()):
@@ -274,8 +245,6 @@ class RealtimeServer:
             connection._flush()
 
     async def _on_request(self, connection: HubConnection, ev) -> None:
-        # h2 is configured with header_encoding="latin1", so headers arrive as str
-        # already; decode only if a bytes pair shows up.
         pairs = [(_text(k), _text(v)) for k, v in ev.headers]
         headers = {k.lower(): v for k, v in pairs}
         path = headers.get(":path", "/")
@@ -285,7 +254,6 @@ class RealtimeServer:
         connection.streams[ev.stream_id] = stream
 
         if stream.hub is None:
-            # Not a hub path: answer 404 rather than hanging.
             connection.send_headers(
                 ev.stream_id,
                 [
@@ -301,9 +269,6 @@ class RealtimeServer:
         logger.info("hub stream %s opened (%s %s)", ev.stream_id, method, path)
         self._on_stream(stream)
 
-        # Response headers FIRST, with the version header the client requires --
-        # it throws if the header is present and not "2", and refuses to proceed
-        # if it is absent.
         connection.send_headers(
             ev.stream_id,
             [
@@ -313,7 +278,6 @@ class RealtimeServer:
                 ("grpc-accept-encoding", "identity"),
             ],
         )
-        # Then the anti-buffering marker. The client drops it; a proxy needs it.
         stream.send_payload(F.MARKER_PAYLOAD)
 
         if ev.stream_ended:
@@ -333,17 +297,12 @@ class RealtimeServer:
             logger.warning("undecodable hub frame on %s: %r", stream.path, exc)
             return
         if msg.kind == "heartbeat":
-            # Echo the client's timestamp back so its heartbeat timer resets.
             stream.send_payload(
                 F.write_client_heartbeat_response(F.parse_client_heartbeat_time(msg))
             )
             return
         if msg.method_id is None:
             return
-        # The reserved Connect frame. The real server does NOT answer it -- verified in
-        # the captured session, where the client's ``[0, 0]`` on /ICircleHub/Connect gets
-        # no reply at all. Answering with an error (which an unregistered id used to do)
-        # sends a frame shape the client has no case for.
         if msg.method_id == M.CONNECT_METHOD_ID:
             logger.info("hub stream connected (%s)", stream.path)
             return

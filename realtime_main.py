@@ -1,17 +1,3 @@
-"""Run the realtime StreamingHub channel as its own process.
-
-Kept separate from the REST API (``main.py``) because it is a different protocol on
-a different port. Running it standalone is also the quickest way to test a client
-against it: point the game's ``multi_real_time_server_url`` at this listener.
-
-    .venv/bin/python realtime_main.py
-
-TLS is served when ``realtime.certfile``/``keyfile`` are set in config.yml. The
-certificate must be one the client trusts -- the patched APK ships a CA that only
-signs for the realtime hostname, so a self-signed cert will be rejected unless the
-device trusts it.
-"""
-
 import asyncio
 import logging
 import signal

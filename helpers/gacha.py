@@ -1,20 +1,3 @@
-"""Gacha lineup / roll-limit computation.
-
-The per-rarity rates are NOT in the master data -- they are server-side config. Everything
-else is derived from GachaMaster:
-
-- a banner's pool is ``GachaMaster.things``; each thing's rarity comes from the
-  Character/Poster master row it points at.
-- ``pickup_order`` marks a pickup. Pickups take a flat per-item rate; the rest of that
-  rarity splits whatever is left evenly.
-- the "fixed" (guaranteed-slot) pool drops the lowest rarity entirely and hands its share
-  to the middle rarity.
-- displayed probabilities are CEILED to 7 decimals, not rounded.
-
-Verified to the last decimal against captures of Gachas_GetCharacterGachaLineup (gacha 1161)
-and Gachas_GetPosterGachaLineup (gacha 2519), both gacha_type=Pickup. See _RATES.
-"""
-
 import math
 import random
 from datetime import datetime, timezone
@@ -39,7 +22,6 @@ from models.enums import (
 
 _PRECISION = 7
 
-# rarity -> GachaEmissionFlags bit, per card type. Characters run Rare2/3/4, posters R/SR/SSR.
 _CHARACTER_BITS = {
     int(CharacterRarities.Rare2): int(GachaEmissionFlags.Rare2),
     int(CharacterRarities.Rare3): int(GachaEmissionFlags.Rare3),
@@ -51,19 +33,6 @@ _POSTER_BITS = {
     int(PossessionRarities.SSR): int(GachaEmissionFlags.Rare4),
 }
 
-# (gacha_type, card_type) -> per-rarity totals for the normal and fixed pools, plus the flat
-# per-item rate a pickup gets out of its rarity's total.
-#
-# ONLY gacha_type=Pickup is verified (captures of gachas 1161 and 2519).
-#
-# Other gacha types demonstrably differ and are NOT covered. Of the 55 banners live in the
-# GetAvailableGachas capture only 3 are Pickup (1161, 1641, 2519) -- the rest are types
-# 2/7/8/9, and their captured emission flags cannot be reproduced by these numbers
-# (e.g. 1916 emits Rare4 only; 1909 keeps Rare2 in its fixed pool). Those banners currently
-# fall back to the Pickup rates of their card type, which makes their lineup and emission
-# flags WRONG -- 5/55 banners match the capture today. Add a (gacha_type, card_type) entry
-# here as captures for each type arrive; lineup + flags both read this table, so they cannot
-# drift apart.
 _RATES = {
     (int(GachaTypes.Pickup), int(GachaCardTypes.Character)): {
         "normal": {2: 0.82, 3: 0.15, 4: 0.03},
@@ -76,18 +45,6 @@ _RATES = {
         "pickup": 0.01,
     },
 }
-# _RATES = {
-#     (int(GachaTypes.Pickup), int(GachaCardTypes.Character)): {
-#         "normal": {2: 0.0, 3: 0.0, 4: 0.33},
-#         "fixed": {2: 0.0, 3: 0.0, 4: 0.33},
-#         "pickup": 0.34,
-#     },
-#     (int(GachaTypes.Pickup), int(GachaCardTypes.Poster)): {
-#         "normal": {1: 0.0, 2: 0.0, 3: 0.33},
-#         "fixed": {1: 0.0, 2: 0.0, 3: 0.33},
-#         "pickup": 0.34,
-#     },
-# }
 
 _BY_ID: dict = {}
 _CHARACTERS: dict = {}
@@ -231,21 +188,16 @@ def roll_prizes(gacha, detail, rng: Optional[random.Random] = None) -> list:
     ]
 
 
-# What a prize pays out when it can no longer be used as a possession.
-#
-# Posters break through instead of stacking: the first pull creates it at phase 0 and the
-# next four each advance a phase, so the 5th acquisition maxes it at phase 4. Only the 6th
-# and later convert. Characters have no such step -- any dupe converts immediately.
-_DUGONG = 140000  # ジュゴン像, the generic character talent-bloom item
+_DUGONG = 140000
 _CHARACTER_DUPE = {
     int(CharacterRarities.Rare2): 1,
     int(CharacterRarities.Rare3): 10,
     int(CharacterRarities.Rare4): 100,
 }
-_DAI_PIECE = 40  # a Rare4 dupe also pays its own ActorDaiPiece on top of the dugong
+_DAI_PIECE = 40
 _POSTER_DUPE = {
-    int(PossessionRarities.R): (130063, 5),  # 金の額縁
-    int(PossessionRarities.SR): (130064, 5),  # 明星の額縁
+    int(PossessionRarities.R): (130063, 5),
+    int(PossessionRarities.SR): (130064, 5),
     int(PossessionRarities.SSR): (130064, 50),
 }
 
@@ -304,12 +256,6 @@ def piece_item(character_master_id: int) -> Optional[int]:
     return _PIECES.get(character_master_id)
 
 
-# a Rare4 character prize rides along with a pile of its own ActorPiece. Captures show the
-# banner's pickup paying 4x what an off-banner Rare4 does:
-#   142490 (the pickup) -> 400, both as a new pull and as a dupe
-#   140410, 142030      -> 100
-# CharacterPieceMaster is byte-identical for all three, so the split is banner-relative,
-# not character-intrinsic -- pickup_order is the only thing that separates them.
 _PIECE_PICKUP = 400
 _PIECE_REGULAR = 100
 

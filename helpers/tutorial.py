@@ -1,10 +1,5 @@
-"""The tutorial progression. A client may only advance through these steps, never
-backtrack -- Player_UpdateTutorial rejects a target that precedes the current step.
-"""
-
 from models.enums import TutorialStatus
 
-# expected order of tutorial steps
 TUTORIAL_ORDER = (
     TutorialStatus.Start,
     TutorialStatus.TutorialDownLoad,

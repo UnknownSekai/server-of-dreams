@@ -42,8 +42,6 @@ def create_character(
     secondary_base_id: Optional[int] = None,
     secondary_sense_level: int = 0,
 ) -> ExecutableQuery:
-    # dual-idol cards (CharacterMaster.secondary_character_base_master_id set) carry a second
-    # owned CharacterBase; single-idol cards leave it NULL with secondarySenseLevel 0.
     return ExecutableQuery(
         'INSERT INTO "character" '
         '("userId", "id", "characterMasterId", "characterBaseId", "level", "senseLevel", '
@@ -83,7 +81,6 @@ def add_stamina(user_id: int, amount: int) -> ExecutableQuery:
 def grant_possession(
     table: str, master_col: str, user_id: int, row_id: int, master_id: int, extra: dict
 ) -> ExecutableQuery:
-    # table / master_col / extra keys come from a hardcoded ThingType map, never user input
     cols = ['"userId"', '"id"', f'"{master_col}"'] + [f'"{k}"' for k in extra]
     vals = [user_id, row_id, master_id, *extra.values()]
     placeholders = ", ".join(f"${i + 1}" for i in range(len(vals)))
@@ -95,8 +92,6 @@ def grant_possession(
 def grant_collection(
     table: str, array_col: str, user_id: int, master_id: int
 ) -> ExecutableQuery:
-    # append master_id to the per-user singleton's json array (creating the row if absent);
-    # jsonb is built in SQL so no python-list -> json codec is needed
     return ExecutableQuery(
         f"WITH upd AS ("
         f'  UPDATE "{table}" SET "{array_col}" = '

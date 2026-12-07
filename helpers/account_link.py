@@ -1,29 +1,3 @@
-"""Account link / takeover: password, linkage code and confirmation code.
-
-Three endpoints cooperate:
-
-* ``POST /api/Account/RegisterTakeOverPassword`` (authenticated) -- stores the takeover
-  password and hands back the 10 digit ``linkage_code`` the player writes down.
-* ``POST /api/Account/GetConfirmationCode`` (authenticated) -- issues the 6 digit code the
-  player reads to support, valid for :data:`CONFIRMATION_TTL_SECONDS`.
-* ``POST /api/Account/GetTakeOverAccount`` (UNAUTHENTICATED) -- the other half of the
-  pairing: ``linkage_code`` + ``password`` from a fresh install returns the account and a
-  ``login_token``, which is what the client then feeds to ``/api/Account/Authenticate``.
-
-The captured client traffic fixes the contract:
-
-* ``RegisterTakeOverPassword`` -> ``[true, "5663103796"]`` plus a ``ConnectWithPassword``
-  present whose ``id`` is the ``connect_with_password`` row id.
-* ``GetConfirmationCode`` -> ``["977516", 593]`` (six digits, ~600 s left).
-* ``GetTakeOverAccount`` -> ``[true, "5170960127", "良太", 169, "<jwt>"]`` where the id is
-  ``hash_id(userId)`` and the token is a plain login token (the capture's claims were
-  ``uid``/``nbf``/``exp``/``iat``/``iss``/``aud``, exactly what :func:`make_jwt` emits).
-
-Only the *hash* of the takeover password is stored, and the confirmation code is not sent
-back by ``RegisterTakeOverPassword`` -- a wrong password therefore cannot be distinguished
-from an unknown linkage code by reading the response alone.
-"""
-
 import secrets
 import time
 from typing import Optional
@@ -43,7 +17,6 @@ from helpers.password import hash_password, verify_password
 from helpers.user_hash import hash_id
 from models import TakeOverAccountResult, TakeOverCodeResult, TimedConfirmationCode
 
-# the confirmation code is a 6 digit code that stays valid for about ten minutes
 CONFIRMATION_TTL_SECONDS = 600
 _LINKAGE_CODE_DIGITS = 10
 _CONFIRMATION_CODE_DIGITS = 6
@@ -86,9 +59,6 @@ async def register_take_over_password(
     if user_id is None or not password:
         return TakeOverCodeResult(), None
     async with app.acquire_db() as conn:
-        # The linkage code is the player's durable account address -- they write it down and
-        # quote it on a new device. Re-registering the password must NOT invalidate it, so
-        # reuse the existing code and only allocate one on first registration.
         existing = await conn.fetchrow(get_connect_with_passwords(user_id))
         linkage_code = existing.linkageCode if existing is not None else None
         if not linkage_code:
@@ -119,8 +89,6 @@ async def get_confirmation_code(app, user_id: Optional[int]) -> TimedConfirmatio
     async with app.acquire_db() as conn:
         existing = await conn.fetchrow(get_connect_with_passwords(user_id))
         if existing is None:
-            # the client only reaches this after registering a password, so a missing row
-            # means there is nothing to confirm yet
             return TimedConfirmationCode()
         code = existing.confirmationCode
         expires_at = existing.confirmationExpiresAt

@@ -8,7 +8,6 @@ _loaded = yaml.safe_load(
 )
 config: dict = _loaded if isinstance(_loaded, dict) else {}
 
-# every key the app reads from config -- there are no defaults, so all must be present.
 _REQUIRED = {
     "host",
     "port",

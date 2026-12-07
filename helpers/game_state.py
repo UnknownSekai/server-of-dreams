@@ -1,10 +1,3 @@
-"""Per-account transactional state for multi-step gameplay writes.
-
-A ``State`` caches the caller's rows for the duration of one advisory-locked transaction,
-tracks what it changed, and can emit the ``present`` diff the client expects. Costs/limits
-come from master data. Mutations are atomic and serialized per account.
-"""
-
 import struct
 from contextlib import asynccontextmanager
 
@@ -33,7 +26,6 @@ def f32(value: float) -> float:
 
 
 class State:
-    # entities whose per-user primary key is not "id"
     _KEY_FIELD = {
         "Episode": "episodeMasterId",
         "ConcertStage": "concertStageMasterId",
@@ -48,7 +40,6 @@ class State:
 
     async def rows(self, name: str) -> list:
         if name not in self.tables:
-            # table names come only from the implementation, never the request
             self.tables[name] = [
                 dict(x)
                 for x in await self.conn.conn.fetch(
@@ -128,7 +119,6 @@ class State:
             name: {r["id"]: r.copy() for r in await self.rows(name)} for name in names
         }
         result = await grant_things_consolidated(self.conn, self.uid, things)
-        # grant helpers can create several resource types; reload just the affected rows
         for name in names:
             before = snapshots[name]
             self.tables.pop(name, None)

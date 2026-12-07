@@ -1,7 +1,6 @@
 import importlib
 import pkgutil
 
-# modules installed explicitly (route-prepended to override base handlers), not auto-mounted
 _OVERRIDES = {"live_modes"}
 
 routers = []

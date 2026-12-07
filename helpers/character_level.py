@@ -1,22 +1,3 @@
-"""Character leveling: the exp curve, the level ceiling, and experience items.
-
-``CharacterLevelMaster`` is a 1:1 mirror of ``PlayerRankMaster`` -- 300 rows each -- because a
-character's level is bounded by the player's rank. The ceiling used here is the *player rank
-cap* (``User.playerRankLimit``, 50 on a fresh account and raised through PlayerRankCapMaster),
-never past the levels the curve has actually released: each ``CharacterLevelMaster`` row carries
-a ``start_date`` and the top of the table unlocks in batches over time.
-
-``Character.currentExperience`` is read as exp *within* the current level, so a level-up
-subtracts that level's ``experience_to_level_up`` rather than resetting the bar to 0. That
-matches the master column being named per-level, but no capture pins it down -- if the client
-ever shows a wrong progress bar, this is the assumption to revisit.
-
-The curve is not paid in full: ``RequiredExperienceCoefficient`` scales it by the character's
-rarity (0.3 / 0.5 / 0.8 / 1.0). Both the requirement and the exp a character banks are in that
-scaled unit, so ``experience_to_reach`` and ``apply_experience`` scale consistently -- see
-``scaled_experience``.
-"""
-
 import math
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -32,13 +13,6 @@ _LEVELS: dict = {}
 _EXP_ITEMS: dict = {}
 _CHARACTERS: dict = {}
 
-# How much of the curve a character actually has to pay, by rarity. Recovered from the client:
-# `Constants.Character.RequiredExperienceCoefficient` is filled in its `.cctor` with
-# `Decimal..ctor(lo, mid, hi, isNegative, scale)` arguments 3/5/8/10 at scale 1, i.e. these
-# decimals -- reading the lo word alone (3/5/8/10) gives values ten times too large.
-# The client multiplies the *summed* curve by this (`CharacterEnhanceLevelUpModel
-# .GetLimitLevelTotalExp` returns the raw total, `CalculationConsumeExpItem` scales it), so the
-# coefficient is applied to a cumulative figure here too, never per level.
 _REQUIRED_EXPERIENCE_COEFFICIENT: dict = {
     CharacterRarities.Rare1: Decimal("0.3"),
     CharacterRarities.Rare2: Decimal("0.5"),
@@ -46,7 +20,6 @@ _REQUIRED_EXPERIENCE_COEFFICIENT: dict = {
     CharacterRarities.Rare4: Decimal("1.0"),
 }
 _MAX_EXPERIENCE_COEFFICIENT = Decimal("1.0")
-# the client's `fcsel` yields 0 for a rarity it does not recognise
 _UNKNOWN_RARITY_COEFFICIENT = Decimal(0)
 
 
@@ -57,7 +30,6 @@ def _levels() -> dict:
 
 
 def started(start_date: str, at: datetime) -> bool:
-    # an unparseable/missing date reads as "no restriction", as in helpers.shops.available
     try:
         start = datetime.fromisoformat(start_date)
     except (TypeError, ValueError):
@@ -122,7 +94,6 @@ def scaled_experience(amount: int, rarity: Optional[CharacterRarities]) -> int:
     if amount <= 0:
         return 0
     scaled = Decimal(amount) * required_experience_coefficient(rarity)
-    # the coefficient never grows an amount, and a truncated value must not read as a level up
     return max(0, int(scaled))
 
 
@@ -142,7 +113,7 @@ def experience_to_reach(
     total = 0
     for lv in range(max(1, level), target):
         need = experience_to_level_up(lv)
-        if need is None:  # off the end of the curve -- nothing further is reachable
+        if need is None:
             break
         total += need
     return max(0, scaled_experience(total, rarity) - current_experience)
@@ -191,7 +162,7 @@ def experience_item(item_master_id: int) -> Optional[CharacterExperienceItemMast
 
 def experience_items() -> list[CharacterExperienceItemMaster]:
     """Every exp item, richest first -- the order a bulk level-up spends a pool in."""
-    experience_item(0)  # prime the index
+    experience_item(0)
     return sorted(
         _EXP_ITEMS.values(), key=lambda r: r.acquirable_experience, reverse=True
     )
@@ -212,8 +183,6 @@ def spend_from_pool(stock: dict, needed: int, bonus: float = 0) -> dict:
     same rounded effective exp that ``AddExperience`` grants, so the two level-up paths
     spend the same resources for the same result.
     """
-    # The item's own ``acquirable_experience_bonus`` is added to the account's
-    # experienceBonus by the level-up routes; it is not part of the item's price.
     if needed <= 0:
         return {}
     items = experience_items()
@@ -230,7 +199,7 @@ def spend_from_pool(stock: dict, needed: int, bonus: float = 0) -> dict:
             left[master.item_master_id] = owned - quantity
             needed -= quantity * value
     if needed > 0:
-        for master in reversed(items):  # cheapest first
+        for master in reversed(items):
             if left.get(master.item_master_id, 0) > 0:
                 _id = master.item_master_id
                 spend[_id] = spend.get(_id, 0) + 1

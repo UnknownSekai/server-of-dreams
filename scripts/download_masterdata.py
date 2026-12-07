@@ -1,13 +1,3 @@
-"""Download the published master-data archive and unpack it into per-table JSON.
-
-    python -m scripts.download_masterdata                  # from the GitHub release
-    python -m scripts.download_masterdata --file some.zip  # unpack a local archive
-
-Fetches the published release zip -- a bundle of per-table ``<Table>.json`` files that are
-already unpacked and keyed by field name -- and writes each entry into ``_data/masterdata/``.
-The ``/master-data`` route repacks them.
-"""
-
 import argparse
 import io
 import json
@@ -76,8 +66,6 @@ def main() -> None:
                 continue
             (OUT / Path(info.filename).name).write_bytes(zf.read(info))
             count += 1
-    # The archive's JSON is already keyed by field name, so unlike the live blob
-    # it needs no unpack/from_array pass -- we just drop the files into place.
     fixed = _fix_character_stats(OUT)
     print(f"unpacked {count} tables -> {OUT} (corrected {fixed} actor stat rows)")
 

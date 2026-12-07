@@ -3,7 +3,6 @@ from models.database import ActiveLiveModel, SequenceValueModel
 
 
 def next_live_id() -> SelectQuery[SequenceValueModel]:
-    # collision-free owned-live id, allocated from a Postgres sequence (see live_id_seq)
     return SelectQuery(SequenceValueModel, "SELECT nextval('live_id_seq') AS value")
 
 
@@ -78,7 +77,6 @@ def update_live_result(
     clear_lamp: int,
     rate_grade: int,
 ) -> ExecutableQuery:
-    # best-of merge is decided by the caller; this just writes the row for (userId, liveMasterId)
     return ExecutableQuery(
         'UPDATE "live" SET "timesCompleted" = $3, "achievementRate" = $4, '
         '"notationRate" = $5, "clearLamp" = $6, "rateGrade" = $7 '

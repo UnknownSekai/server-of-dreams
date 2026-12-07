@@ -22,12 +22,11 @@ log = logging.getLogger("wds")
 
 
 def _lz4_decompress(code, data):
-    if code == 99:  # Lz4Block: msgpack int (uncompressed length) + LZ4 block
+    if code == 99:
         up = msgpack.Unpacker(raw=False)
         up.feed(data)
         length = up.unpack()
         return lz4.block.decompress(data[up.tell() :], uncompressed_size=length)
-    # code == 98 Lz4BlockArray: array [lengths_or_totallength, block, block, ...]
     arr = msgpack.unpackb(data, raw=False)
     lengths, blocks = arr[0], arr[1:]
     if not isinstance(lengths, (list, tuple)):

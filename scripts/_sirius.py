@@ -1,14 +1,3 @@
-"""Talk to the official WDS API so download scripts discover the *current* asset /
-master-data versions instead of hardcoding a value that goes stale on every update.
-
-    from scripts._sirius import environment, master_data_manifest
-    env = environment()               # EnvironmentResult (asset_version, urls, ...)  -- no auth
-    manifest = master_data_manifest() # registers+authenticates, then the manifest (uri, sas, ...)
-
-The Authenticate ApkHash / signature / app version are the constants of the official
-2.31.0.489 client (from an Account/Authenticate capture).
-"""
-
 import lz4.block
 import msgpack
 import requests
@@ -79,7 +68,6 @@ def _is_block_array(obj) -> bool:
 
 
 def _decompress(obj):
-    # official responses are MessagePack-CSharp Lz4-compressed (block-array/ext-99)
     if _is_block_array(obj):
         lengths = _unpack_all(obj[0].data)
         if len(lengths) == 1 and isinstance(lengths[0], (list, tuple)):
@@ -102,7 +90,6 @@ def _decompress(obj):
 
 
 def _result(resp: requests.Response, model_name: str):
-    # common-response envelope: [faults, result, present, deleted, notifications]
     objs = [_decompress(o) for o in _unpack_all(resp.content)]
     result = objs[1] if len(objs) >= 2 else (objs[0] if objs else None)
     return from_array(model_name, result)

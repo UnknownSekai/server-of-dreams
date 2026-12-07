@@ -1,18 +1,3 @@
-"""Effect engine: collect a party slot's effects from masterdata and apply them.
-
-- Effect collection across sources: equipped accessories (fixed + rolled effects), posters
-  (unlocked abilities evaluated at level + breakthroughPhase), talent-bloom bonuses, circle supports,
-  album party-wide bonuses, leader sense effects, and intrinsic character traits.
-- Party composition matching: checks company, attribute, character, sense type, and trigger types
-  (AllMemberBelongingCompany, MaxMemberBelongingCompanyCount, MaxMemberBelongingAttributeCount).
-- Target range handling: Self/None stay slot-local; All-range effects are filtered by target actor
-  conditions before being applied to individual members.
-- Source priority capping: Album -> Poster -> Accessory -> BloomBonus -> Other -> LeaderSense
-  to allocate percentage limits (StatusLimitUp / PerformanceLimitUp) and preserve integer truncation parity.
-- Live start effects and lights: extracts StartLive AddSenseLight* into opening pool and handles
-  DecreaseRequire*Light for star act requirements.
-"""
-
 from collections import Counter
 from typing import NamedTuple, Optional
 
@@ -69,7 +54,6 @@ def _lsm(leader_sense_master_id: int):
 
 
 def _detail_value(em, level: int) -> float:
-    # pick the detail at the highest level <= source level (fallback: first detail)
     best = None
     for d in em.details or []:
         if d.level <= level and (best is None or d.level > best.level):
@@ -79,9 +63,6 @@ def _detail_value(em, level: int) -> float:
     return best.value if best is not None else 0.0
 
 
-# EffectConditions -> the party-composition set it checks (ValidateTargetCondition: Where+Any over
-# the party -> a condition passes when the party contains a matching member). NeighborPosition(7)
-# and CharacterBaseGroup(8) need per-position/group data and are left un-gated (always allowed).
 _COND_KEY = {
     1: "char_bases",
     2: "companies",
@@ -116,7 +97,7 @@ def _conditions_met(em, comp: Optional[dict]) -> bool:
         return True
     for c in em.conditions or []:
         key = _COND_KEY.get(int(c.condition))
-        if key is None:  # NeighborPosition / CharacterBaseGroup -> not modeled -> allow
+        if key is None:
             continue
         if c.value not in comp[key]:
             return False
@@ -208,8 +189,6 @@ def collect_slot_effects(
                     AppliedEffect(em, accessory.level, EffectSourceTypes.Accessory)
                 )
     if poster is not None:
-        # poster abilities unlocked at the poster's level and enabled by the slot's
-        # BonusAbilityEnableFlags (bit frame_number-1). bonus_flags==0 -> treat as all enabled.
         p_lvl = poster.level + getattr(poster, "breakthroughPhase", 0)
         for pa in _poster_abilities(poster.posterMasterId):
             if pa.type == PosterEffectTypes.Leader and not is_leader:
@@ -226,7 +205,6 @@ def collect_slot_effects(
     return [e for e in raw if _conditions_met(e.master, comp)]
 
 
-# EffectConditions (1..5) -> the actor attribute that must equal the condition value.
 _ACTOR_COND_KEY = {
     1: "character_base_master_id",
     2: "company",
@@ -311,7 +289,6 @@ def circle_effects(
         if cd.level <= level:
             em = _em(cd.effect_master_id)
             if em is not None:
-                # No dedicated EffectSourceTypes member for circle support; it is capped as Other.
                 out.append(AppliedEffect(em, cd.level, EffectSourceTypes.Other))
     return [e for e in out if _conditions_met(e.master, comp)]
 
@@ -406,7 +383,7 @@ def component_flat_bonus(effects: list) -> tuple:
 
 
 _BASE_MAX_PRINCIPAL = (
-    1000  # Constants base (= TutorialMaxPrincipal); PrincipalGaugeLimitUp raises it
+    1000
 )
 
 
@@ -427,7 +404,7 @@ def max_principal(effects: list) -> int:
             flat += v
         elif int(em.calculation_type) == int(
             CalculationTypes.PercentageAddition
-        ):  # /10000
+        ):
             pct += v
     return int(_BASE_MAX_PRINCIPAL * (1 + pct / 10000) + flat)
 
@@ -444,11 +421,9 @@ def base_correction(effects: list) -> float:
     )
 
 
-# Constants.Character: caps on the status/performance percent, raised by the matching *LimitUp.
 _STATUS_PERCENT_LIMIT = 20000
 _PERFORMANCE_PERCENT_LIMIT = 20000
 
-# Source priority order for applying caps and rounding
 SOURCE_PRIORITY = (
     EffectSourceTypes.Album,
     EffectSourceTypes.Poster,
@@ -619,7 +594,6 @@ def start_effects(effects: list, actor_id: int, start_order: int = 0) -> list:
             continue
         order += 1
         value = _detail_value(em, lv)
-        # range Self -> this actor; All -> every actor (target_actor_id=None)
         target = actor_id if int(em.range) == int(EffectTargetRanges.Self) else None
         result.append(
             Effect(

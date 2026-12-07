@@ -1,10 +1,3 @@
-"""Password hashing for the account-link takeover password.
-
-Only argon2 hashes are stored -- never the password itself. Argon2id is the current
-recommendation and ``argon2-cffi`` ships a verifier that reports whether a stored hash
-needs rehashing when the cost parameters move.
-"""
-
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 

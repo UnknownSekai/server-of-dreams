@@ -34,9 +34,9 @@ async def _receive(app: YumeApp, user_id, inbox_ids: Iterable[int]):
         for inbox_id in inbox_ids:
             row = by_id.get(inbox_id)
             if row is None or row.hasReceived:
-                continue  # missing or already claimed
+                continue
             if row.receiveLimitAt and row.receiveLimitAt < now:
-                result.has_not_receive_things = True  # expired -> left unclaimed
+                result.has_not_receive_things = True
                 continue
             received.append(
                 await grant_thing(
@@ -49,15 +49,13 @@ async def _receive(app: YumeApp, user_id, inbox_ids: Iterable[int]):
             if pt is not None:
                 present_types.add(pt)
     result.received_things = received
-    if "Currency" in present_types:  # User mirrors coin/freeJewel/paidJewel
+    if "Currency" in present_types:
         present_types.add("User")
-    # present: the inventory entities the grants wrote + the now-received inbox rows
     updated = [*present_types, ("Inbox", set(received_ids))]
     present = await build_present(app, user_id, *updated)
     return respond(result, present=present)
 
 
-# /api/Inboxes/BulkReceive
 @router.post("/api/Inboxes/BulkReceive", name="Inbox_BulkReceive")
 async def inbox_bulk_receive(request: Request):
     app: YumeApp = request.app
@@ -68,13 +66,10 @@ async def inbox_bulk_receive(request: Request):
     return await _receive(app, current_user_id(request), inbox_ids)
 
 
-# /api/Inboxes/CheckPackagesAsync
 @router.post("/api/Inboxes/CheckPackagesAsync", name="Inbox_CheckPackages")
 async def inbox_check_packages(request: Request):
     app: YumeApp = request.app
     user_id = current_user_id(request)
-    # a diff, not the whole inbox: surface only packages not seen yet, then mark them, so a
-    # follow-up call returns an empty present (matching the official).
     present: list = []
     if user_id is not None:
         async with app.acquire_db() as conn:
@@ -85,7 +80,6 @@ async def inbox_check_packages(request: Request):
     return respond(BooleanResult(is_success=True), present=present)
 
 
-# /api/Inboxes/{inboxId}/Receive
 @router.post("/api/Inboxes/{inboxId}/Receive", name="Inbox_Receive")
 async def inbox_receive(request: Request, inboxId: int):
     app: YumeApp = request.app

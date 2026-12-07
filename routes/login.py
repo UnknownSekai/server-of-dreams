@@ -14,7 +14,6 @@ from models import *
 router = APIRouter(tags=["Login"])
 
 
-# /api/Login
 @router.post("/api/Login", name="Login_Login")
 async def login_login(request: Request):
     app: YumeApp = request.app
@@ -25,7 +24,6 @@ async def login_login(request: Request):
         account = await conn.fetchrow(get_account_by_id(user_id))
         first_login = account is not None and account.lastLoginAt == 0
         await conn.execute(update_last_login(user_id, int(time.time())))
-    # first login surfaces the whole freshly-created account; later logins only touch User
     if first_login:
         present = await build_present(
             app, user_id, "Inbox", "FriendInvitation", "MissionPass", "User"

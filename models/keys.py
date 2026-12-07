@@ -15,8 +15,6 @@ KEYS = {
         (12, "selection_type", "CharacterSelectionTypes", False, "enum", False),
     ),
     "LiveStatus": (
-        # NB: distinct from the master-data "Status". The live-engine status has
-        # concentration at Key 0 and vocal at Key 2 -- the reverse of "Status".
         (0, "concentration", "int", False, "prim", False),
         (1, "expression", "int", False, "prim", False),
         (2, "vocal", "int", False, "prim", False),
@@ -2951,8 +2949,6 @@ KEYS = {
         (0, "live_units", "LiveUnitWithOrder", True, "model", True),
     ),
     "Status": (
-        # master-data / API status: vocal at Key 0, concentration at Key 2 -- the reverse of
-        # the live-engine "LiveStatus" below.
         (0, "vocal", "int", False, "prim", False),
         (1, "expression", "int", False, "prim", False),
         (2, "concentration", "int", False, "prim", False),

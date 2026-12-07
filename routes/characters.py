@@ -80,7 +80,6 @@ def _experience_pool(stock: dict) -> dict:
 
 
 def _actor_item_experience(costs: dict, bonus: float) -> int:
-    # official one/two-item captures round each item before multiplying quantity
     return sum(
         n * math.floor(experience_item(i).acquirable_experience * (1 + bonus / 100))
         for i, n in costs.items()
@@ -88,7 +87,6 @@ def _actor_item_experience(costs: dict, bonus: float) -> int:
 
 
 def _actor_experience(level: int, current: int, gained: int, cap: int, rarity):
-    # the master curve is for rarity 4; lower rarities pay a fraction of each level's step
     factor = {1: 0.3, 2: 0.5, 3: 0.8, 4: 1.0}[int(rarity)]
     levels = {x.level: x.experience_to_level_up for x in cache.character_level_master}
     experience = current + gained
@@ -101,7 +99,6 @@ def _actor_experience(level: int, current: int, gained: int, cap: int, rarity):
     return level, experience
 
 
-# /api/Characters/{characterId}/AddExperience
 @router.post(
     "/api/Characters/{characterId}/AddExperience", name="Characters_AddExperience"
 )
@@ -150,12 +147,11 @@ async def characters_add_experience(request: Request, characterId: int):
         return respond(BooleanResult(), faults=[fault("InvalidRequest")])
 
 
-# /api/Characters/{characterId}/Awaken
 @router.post("/api/Characters/{characterId}/Awaken", name="Characters_Awaken")
 async def characters_awaken(request: Request, characterId: int):
     app: YumeApp = request.app
     user_id = current_user_id(request)
-    payload = {}  # no payload -- the character is the whole request
+    payload = {}
     if user_id is None:
         return respond(BooleanResult())
 
@@ -164,7 +160,6 @@ async def characters_awaken(request: Request, characterId: int):
         master = character_master(character.characterMasterId) if character else None
         if character is None or master is None:
             return respond(BooleanResult(), faults=[fault("InvalidRequest")])
-        # 42 characters carry no awakening group at all, so their max phase is 0
         if character.awakeningPhase >= max_awakening_phase(master):
             return respond(BooleanResult(), faults=[fault("InvalidRequest")])
         cost = awakening_cost(master, character.awakeningPhase)
@@ -184,7 +179,6 @@ async def characters_awaken(request: Request, characterId: int):
     return respond(BooleanResult(is_success=True), present=present)
 
 
-# /api/Characters/{characterId}/BloomTalent/{stageTo}
 @router.post(
     "/api/Characters/{characterId}/BloomTalent/{stageTo}", name="Characters_BloomTalent"
 )
@@ -235,7 +229,6 @@ async def characters_bloom_talent(request: Request, characterId: int, stageTo: i
         return respond(BooleanResult())
 
 
-# /api/Characters/BulkLevelUp
 @router.post("/api/Characters/BulkLevelUp", name="Characters_BulkLevelUp")
 async def characters_bulk_level_up(request: Request):
     """Spend the caller's exp items across several characters at once, each one taken as far
@@ -259,7 +252,6 @@ async def characters_bulk_level_up(request: Request):
         characters = {c.id: c for c in await conn.fetch(get_characters(user_id))}
         stock = _experience_pool(await _item_stock(conn, user_id))
 
-        # every entry draws on the one pool, so `order` is who gets first claim on it
         for entry in sorted(payloads, key=lambda p: p.order):
             character = characters.get(entry.character_id)
             if character is None or character.level >= cap:
@@ -289,7 +281,7 @@ async def characters_bulk_level_up(request: Request):
             )
             leveled.add(character.id)
 
-        if not leveled:  # nothing affordable -- no items were touched either
+        if not leveled:
             faults = [fault("NotEnoughThing" if needed_any else "InvalidRequest")]
             return respond(BooleanResult(), faults=faults)
         await conn.execute(
@@ -316,7 +308,6 @@ async def characters_bulk_level_up(request: Request):
     return respond(BooleanResult(is_success=True), present=present)
 
 
-# /api/Characters/{characterId}/EnhanceSenseLevel/{levelTo}?priority=
 @router.post(
     "/api/Characters/{characterId}/EnhanceSenseLevel/{levelTo}",
     name="Characters_EnhanceSenseLevel",
@@ -339,8 +330,6 @@ async def characters_enhance_sense_level(
                 if pr == 1
                 else cm.secondary_character_base_master_id
             )
-            # the cost table starts at level 1, and so does a sense -- a secondary that was
-            # never initialised reads 0 but stands at that same first step, so clamp to 1
             current = max(1, row[field])
             if not base or not current < levelTo <= max_sense_level(cm):
                 raise gs.Rejected()
@@ -358,7 +347,6 @@ async def characters_enhance_sense_level(
         return respond(BooleanResult())
 
 
-# /api/Characters/LinkCharacter?mCharacterBaseId=&linkedMCharacterBaseId=
 @router.post("/api/Characters/LinkCharacter", name="Characters_LinkCharacter")
 async def characters_link_character(
     request: Request,
@@ -366,11 +354,10 @@ async def characters_link_character(
     linkedMCharacterBaseId: Optional[int] = None,
 ):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond([])
 
 
-# /api/Characters/ReceiveLinkCharacterReward?mCharacterBaseId=
 @router.post(
     "/api/Characters/ReceiveLinkCharacterReward",
     name="Characters_ReceiveLinkCharacterReward",
@@ -379,11 +366,10 @@ async def characters_receive_link_character_reward(
     request: Request, mCharacterBaseId: Optional[int] = None
 ):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond([])
 
 
-# /api/Characters/{characterMasterId}/ReleaseSideStory?order=
 @router.post(
     "/api/Characters/{characterMasterId}/ReleaseSideStory",
     name="Characters_ReleaseSideStory",
@@ -434,7 +420,6 @@ async def characters_release_side_story(
         return respond(BooleanResult())
 
 
-# /api/Characters/SetFavorite
 @router.post("/api/Characters/SetFavorite", name="Characters_SetCharacterFavorite")
 async def characters_set_character_favorite(request: Request):
     app: YumeApp = request.app
@@ -442,7 +427,6 @@ async def characters_set_character_favorite(request: Request):
     return respond(BooleanResult())
 
 
-# /api/CharacterBases/{characterBaseMasterId}/SetCostume/{costumeMasterId}
 @router.post(
     "/api/CharacterBases/{characterBaseMasterId}/SetCostume/{costumeMasterId}",
     name="Characters_SetCostume",
@@ -462,7 +446,6 @@ async def characters_set_costume(
         return respond(BooleanResult())
 
 
-# /api/Characters/Portal/SetCharacter
 @router.post(
     "/api/Characters/Portal/SetCharacter", name="Characters_SetPortalMCharacter"
 )
@@ -490,7 +473,6 @@ async def characters_set_portal_mcharacter(request: Request):
         return respond(BooleanResult())
 
 
-# /api/Characters/{characterId}/SwitchCharacterDisplayAwakeningStatusAsync
 @router.post(
     "/api/Characters/{characterId}/SwitchCharacterDisplayAwakeningStatusAsync",
     name="Characters_SwitchCharacterDisplayAwakeningStatus",
@@ -499,11 +481,10 @@ async def characters_switch_character_display_awakening_status(
     request: Request, characterId: int
 ):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(BooleanResult())
 
 
-# /api/Characters/UpdateSelectionType?characterId=&selectionType=
 @router.post(
     "/api/Characters/UpdateSelectionType", name="Characters_UpdateSelectionType"
 )
@@ -513,5 +494,5 @@ async def characters_update_selection_type(
     selectionType: Optional[int] = None,
 ):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(BooleanResult())

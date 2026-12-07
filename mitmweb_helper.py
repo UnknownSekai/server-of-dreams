@@ -29,8 +29,8 @@ except Exception:  # pragma: no cover
 API_HOST = "lb-api.wds-stellarium.com"
 _ROUTES_DIR = pathlib.Path(__file__).resolve().parent / "routes"
 
-_LZ4_BLOCK = 99  # ExtType(99, <int uncompressedLen><raw lz4 block>)
-_LZ4_BLOCK_ARRAY = 98  # [ExtType(98, lens...), bin(block0), .. bin(blockN-1)]
+_LZ4_BLOCK = 99
+_LZ4_BLOCK_ARRAY = 98
 
 
 def _is_lz4_block_array(obj: Any) -> bool:
@@ -53,7 +53,7 @@ def _lz4_decompress(block: bytes, uncompressed_size: int) -> bytes:
 def _join_lz4_block_array(obj) -> bytes:
     """Decompress every block of a Lz4BlockArray and concatenate to raw bytes."""
     up = msgpack.Unpacker(raw=False, strict_map_key=False)
-    up.feed(obj[0].data)  # the ext holds N concatenated (or array-wrapped) lengths
+    up.feed(obj[0].data)
     lengths = list(up)
     if len(lengths) == 1 and isinstance(lengths[0], (list, tuple)):
         lengths = list(lengths[0])
@@ -151,9 +151,6 @@ def _hexdump(data: bytes, limit: int = 2048) -> str:
     return "\n".join(lines)
 
 
-# --------------------------------------------------------------------------- #
-# route -> model resolution (built statically from routes/*.py) + field naming
-# --------------------------------------------------------------------------- #
 _RESPOND_FNS = {"respond", "common_response", "raw_response"}
 
 
@@ -268,7 +265,7 @@ def _name_enum(enum_name: str, v: Any) -> Any:
     try:
         return cls(v).name
     except ValueError:
-        return v  # value not defined in the enum — keep the raw int
+        return v
 
 
 def _fmt_datetime(v: Any) -> Any:
@@ -493,7 +490,7 @@ class WdsRawContentview(contentviews.Contentview):
     def render_priority(self, data: bytes, metadata: contentviews.Metadata) -> float:
         if not data or not _is_wds_api(metadata.flow):
             return -1
-        return 1  # below WDS (2): a selectable alternative, not the default
+        return 1
 
 
 contentviews.add(WdsContentview())

@@ -1,23 +1,3 @@
-"""Download every game asset from the published release into ``_data/assets/``.
-
-    python -m scripts.download_all_assets --dry-run                        # list zips + destinations
-    python -m scripts.download_all_assets                                  # download + extract everything
-    python -m scripts.download_all_assets --only notations scenes static-assets
-    python -m scripts.download_all_assets --only 2d-assets --platform android
-
-The live CDN (assets-e.wds-stellarium.com) is dead (EOS), so rather than crawling it
-bundle-by-bundle we pull the pre-packaged release zips and unpack each into place:
-
-    <kind>-<platform>[-N].zip -> _data/assets/<kind>/<platform>/   (catalog.json + *.bundle)
-    notations.zip             -> _data/assets/Notations/
-    scenes.zip                -> _data/assets/scenes/
-    static-assets.zip         -> _data/assets/static-assets/
-
-The masterdata zip in the same release is skipped -- that belongs to
-``scripts.download_masterdata``. Already-extracted files are skipped, so a re-run resumes.
-This is the entire game -- expect many tens of GB.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -44,7 +24,6 @@ UA = "server-of-dreams"
 
 KINDS = ("2d-assets", "3d-assets", "cri-assets")
 PLATFORMS = ("android", "ios")
-# release base name -> destination dir name under _data/assets/
 EXTRA_DESTS = {
     "notations": "Notations",
     "scenes": "scenes",
@@ -52,7 +31,6 @@ EXTRA_DESTS = {
 }
 CATEGORIES = KINDS + tuple(EXTRA_DESTS)
 
-# "<base>.zip" or "<base>-<part>.zip" (multi-part release zips add a "-N" split suffix)
 _SPLIT = re.compile(r"^(?P<base>.+?)(?:-(?P<part>\d+))?\.zip$")
 
 
@@ -112,7 +90,7 @@ def _extract(zip_path: Path, dest: Path) -> tuple[int, int]:
             if info.is_dir():
                 continue
             target = (dest / info.filename).resolve()
-            if target != root and root not in target.parents:  # guard against zip-slip
+            if target != root and root not in target.parents:
                 print(f"  ! unsafe path skipped: {info.filename}")
                 continue
             if target.exists() and target.stat().st_size == info.file_size:
@@ -187,7 +165,7 @@ def main() -> None:
                 print(f"  ! size mismatch ({part.stat().st_size} != {z.size}); skipped")
                 part.unlink(missing_ok=True)
                 continue
-            part.replace(zip_path)  # atomic: a killed download never looks complete
+            part.replace(zip_path)
         ok, skip = _extract(zip_path, z.dest)
         print(f"  extracted {ok} file(s), skipped {skip} already present")
         if not args.keep_zips:

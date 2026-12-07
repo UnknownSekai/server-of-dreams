@@ -1,16 +1,3 @@
-"""Wipe the entire database: drop every table and sequence in the 'public' schema.
-
-Reads the DB connection from the same config the app uses (config.yml by default,
-override with --config), exactly like scripts/database_setup.py.
-
-    python scripts/database_reset.py                 # prompts for confirmation
-    python scripts/database_reset.py --yes            # no prompt (for automation)
-    python scripts/database_reset.py --config other.yml
-
-This is destructive and cannot be undone. Afterwards run scripts/database_setup.py
-to recreate the schema (it restores user_id_seq and all tables).
-"""
-
 import argparse
 import sys
 
@@ -44,8 +31,6 @@ def main() -> None:
         host=cfg.host,
         port=cfg.port,
     )
-    # Skip objects owned by an extension (e.g. PostGIS's spatial_ref_sys): the app role
-    # can't drop them and doesn't create them, and trying would abort the whole wipe.
     _not_extension = "NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')"
 
     db.connect()
@@ -81,9 +66,6 @@ def main() -> None:
                 print("Confirmation did not match. Aborted.")
                 sys.exit(1)
 
-        # DDL is transactional in Postgres -> all-or-nothing. CASCADE clears FKs, and
-        # dropping tables also drops their owned (AutoField) sequences, so the leftover
-        # sequence drops use IF EXISTS.
         with db.atomic():
             for name in tables:
                 db.execute_sql(f'DROP TABLE IF EXISTS "{name}" CASCADE')

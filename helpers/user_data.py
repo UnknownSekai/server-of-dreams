@@ -1,14 +1,3 @@
-"""Builds the ``/api/data/user`` response (an ``IDataObject[]``) entirely from the DB.
-
-Resolve the caller, acquire a DB connection, fetch every per-user entity
-table via its ``db.user.get_<table>s`` query, and assemble the flat
-MessagePack union array ``[[unionKey, [field values by Key(n)]], ...]``.
-
-Each row (a camelCase ``<Entity>Model``) is re-encoded to ``[unionKey, [values by
-Key(n)]]``: value types default to 0/false, ``DateTime`` -> msgpack timestamp,
-reference/Nullable -> null.
-"""
-
 import datetime
 import json
 import math
@@ -57,9 +46,6 @@ def _camelmap(type_name: str) -> dict:
             for key, attr, base, arr, kind, nn in KEYS[type_name]
         }
         if type_name == "AuditionClear":
-            # the DB "userId" column is the account id, but AuditionClear also has its own
-            # game field user_id (string, Key 4); dropping the collision keeps the account
-            # id from being written into that slot
             mapping.pop("userId", None)
         _CAMELMAP[type_name] = mapping
     return _CAMELMAP[type_name]
@@ -69,7 +55,6 @@ def _conv(base, is_array, kind, v):
     if v is None:
         return None
     if is_array:
-        # a C# byte[] serializes as a MessagePack bin, not an array of integers
         if base == "byte":
             return bytes(v) if isinstance(v, (list, bytes, bytearray)) else v
         return [_conv(base, False, kind, x) for x in v]
@@ -78,7 +63,7 @@ def _conv(base, is_array, kind, v):
     if kind == "enum":
         return int(v)
     if base == "DateTime":
-        if isinstance(v, int):  # DB stores epoch microseconds
+        if isinstance(v, int):
             return msgpack.Timestamp(v // 1_000_000, (v % 1_000_000) * 1000)
         return iso_to_timestamp(v) if isinstance(v, str) else v
     return v
@@ -101,8 +86,6 @@ def _to_array(type_name: str, value: dict) -> list:
     return arr
 
 
-# entity type -> (unionKey, db.user.get_<table>s query builder), for every entity
-# that has both a union discriminator and a per-user table.
 _REGISTRY = []
 for _type, _key in IDATA_OBJECT_KEY.items():
     if _type in KEYS and KEYS[_type]:
@@ -165,8 +148,6 @@ _ALL_TYPES = tuple(t for t, _, _ in _REGISTRY)
 
 
 def _user_data_sql() -> str:
-    # one round-trip: json_agg each per-user table server-side into a single row of
-    # {typeName: [rows...]} columns, every subquery sharing the $1 userId placeholder.
     parts = [
         f"(SELECT coalesce(json_agg(_r), '[]'::json) FROM ({get(0).sql}) _r) AS \"{name}\""
         for name, _key, get in _REGISTRY

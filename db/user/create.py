@@ -1799,8 +1799,6 @@ def upsert_connect_with_password(user_id: int, row: dict) -> ExecutableQuery:
         "confirmationCode",
         "confirmationExpiresAt",
     ]
-    # the expires column is NOT NULL: a caller that only sets the password leaves it at 0
-    # rather than passing NULL through.
     vals = [user_id] + [
         (0 if k == "confirmationExpiresAt" and row.get(k) is None else row.get(k))
         for k in cols
@@ -1814,8 +1812,6 @@ def upsert_connect_with_password(user_id: int, row: dict) -> ExecutableQuery:
         '"id" = EXCLUDED."id", '
         '"passwordHash" = EXCLUDED."passwordHash", '
         '"linkageCode" = EXCLUDED."linkageCode", '
-        # re-registering the password must not wipe a confirmation code the player may
-        # have just read out to support
         '"confirmationCode" = COALESCE(EXCLUDED."confirmationCode", '
         '"connect_with_password"."confirmationCode"), '
         '"confirmationExpiresAt" = CASE WHEN EXCLUDED."confirmationCode" IS NULL '
@@ -1828,8 +1824,6 @@ def upsert_connect_with_password(user_id: int, row: dict) -> ExecutableQuery:
 def set_connect_with_password_confirmation(
     user_id: int, confirmation_code: str, expires_at: int
 ) -> ExecutableQuery:
-    # only the short-lived confirmation code is refreshed; password and linkage code are
-    # left untouched so asking for a code again does not invalidate the pairing.
     return ExecutableQuery(
         'UPDATE "connect_with_password" '
         'SET "confirmationCode" = $2, "confirmationExpiresAt" = $3 '

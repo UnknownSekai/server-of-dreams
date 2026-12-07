@@ -31,7 +31,7 @@ db = PostgresqlDatabase(
     port=CONFIG.port,
 )
 
-version = 3  # ONLY UPDATE ON CHANGED TABLE. NEW TABLES DON'T TOUCH VERSION
+version = 3
 
 
 class BaseModel(Model):
@@ -64,8 +64,6 @@ class User(BaseModel):
     currentRankPoint = BigIntegerField(constraints=[SQL("DEFAULT 0")])
     currentStamina = BigIntegerField(constraints=[SQL("DEFAULT 0")])
     maxStaminaRestoredAt = BigIntegerField(constraints=[SQL("DEFAULT 0")])
-    # coin/freeJewel/paidJewel live only in the "currency" table; the User entity reads
-    # them via a JOIN in get_users, so there is a single source of truth
     playerRankLimit = BigIntegerField(constraints=[SQL("DEFAULT 0")])
     staminaRecoverTimesWithJewel = BigIntegerField(constraints=[SQL("DEFAULT 0")])
     circleUsageRestrictionsEndTime = BigIntegerField(constraints=[SQL("DEFAULT 0")])
@@ -954,7 +952,7 @@ class Inbox(BaseModel):
     receiveLimitAt = BigIntegerField(constraints=[SQL("DEFAULT 0")])
     checked = BooleanField(
         constraints=[SQL("DEFAULT false")]
-    )  # surfaced by CheckPackages
+    )
 
     class Meta:
         table_name = "inbox"
@@ -1364,9 +1362,6 @@ class Market(BaseModel):
 
 
 class MarketThing(BaseModel):
-    # the rolled contents of a user's current market. The Market entity itself only tracks
-    # when it was last refreshed and how many times, with nowhere to hold the frames, so the
-    # lineup lives here -- one row per frame, replaced wholesale on every refresh.
     rowId = AutoField()
     userId = BigIntegerField(index=True)
     frameNumber = BigIntegerField(constraints=[SQL("DEFAULT 0")])
@@ -2389,18 +2384,17 @@ class Album(BaseModel):
 
 
 class CircleSupport(BaseModel):
-    # per-company circle support progress (SupportCompanyLevelStatus). One row per (userId, company).
     rowId = AutoField()
     userId = BigIntegerField(index=True)
     company = IntegerField(constraints=[SQL("DEFAULT 0")])
     level = IntegerField(constraints=[SQL("DEFAULT 0")])
     currentSupportPoint = IntegerField(constraints=[SQL("DEFAULT 0")])
-    lastLevelUppedAt = BigIntegerField(null=True)  # unix ms, matches other *At columns
+    lastLevelUppedAt = BigIntegerField(null=True)
     levelLimit = IntegerField(constraints=[SQL("DEFAULT 0")])
 
     class Meta:
         table_name = "circle_support"
-        indexes = ((("userId", "company"), True),)  # unique per user+company
+        indexes = ((("userId", "company"), True),)
         constraints = [
             SQL(
                 'FOREIGN KEY ("userId") REFERENCES "accounts"("userId") ON DELETE CASCADE'
@@ -3274,9 +3268,6 @@ class Gacha(BaseModel):
 
 
 class GachaHistory(BaseModel):
-    # one row per prize pulled. cardType splits the character and poster histories, which
-    # the client asks for separately; masterId is the Character/Poster master id awarded
-    # (NOT the gacha thing id), and createdAt is epoch microseconds.
     rowId = AutoField()
     userId = BigIntegerField(index=True)
     cardType = BigIntegerField(constraints=[SQL("DEFAULT 0")])
@@ -3532,7 +3523,7 @@ class Friend(BaseModel):
 
     class Meta:
         table_name = "friend"
-        indexes = ((("userId", "friendUserId"), True),)  # one row per direction
+        indexes = ((("userId", "friendUserId"), True),)
         constraints = [
             SQL(
                 'FOREIGN KEY ("userId") REFERENCES "accounts"("userId") ON DELETE CASCADE'
@@ -3556,8 +3547,6 @@ class FriendRequest(BaseModel):
         ]
 
 
-# reverse index: the client references users by their (string) hashUserId, so this maps
-# it back to the sequential userId without recomputing unhash_id on every request
 class HashUserId(BaseModel):
     hashUserId = TextField(primary_key=True)
     userId = BigIntegerField(unique=True, index=True)
@@ -3571,8 +3560,6 @@ class HashUserId(BaseModel):
         ]
 
 
-# one active live per user (userId is the PK), holding the u_active_live_id the client
-# passes to Finish/Retire; starting a live replaces it, Retire deletes it
 class ActiveLive(BaseModel):
     userId = BigIntegerField(primary_key=True)
     id = BigIntegerField()

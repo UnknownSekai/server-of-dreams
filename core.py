@@ -11,8 +11,6 @@ from helpers.config import Database
 
 
 async def _init_connection(conn: asyncpg.Connection) -> None:
-    # decode json/jsonb columns to python objects (and encode python -> json) instead of
-    # asyncpg's default of leaving them as raw strings
     for pg_type in ("json", "jsonb"):
         await conn.set_type_codec(
             pg_type, encoder=json.dumps, decoder=json.loads, schema="pg_catalog"

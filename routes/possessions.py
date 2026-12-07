@@ -37,7 +37,6 @@ async def _toggle_favorite_stamp(request: Request, ident: int, add: bool):
         return respond(BooleanResult())
 
 
-# /api/Possessions/AddFavoriteStamp/{mStampId}
 @router.post(
     "/api/Possessions/AddFavoriteStamp/{mStampId}", name="Possessions_AddFavoriteStamp"
 )
@@ -45,7 +44,6 @@ async def possessions_add_favorite_stamp(request: Request, mStampId: int):
     return await _toggle_favorite_stamp(request, mStampId, add=True)
 
 
-# /api/Possessions/RemoveFavoriteStamp/{mStampId}
 @router.post(
     "/api/Possessions/RemoveFavoriteStamp/{mStampId}",
     name="Possessions_RemoveFavoriteStamp",
@@ -54,7 +52,6 @@ async def possessions_remove_favorite_stamp(request: Request, mStampId: int):
     return await _toggle_favorite_stamp(request, mStampId, add=False)
 
 
-# /api/Possessions/SetFavorite
 @router.post("/api/Possessions/SetFavorite", name="Possessions_BulkSetCostumeFavorite")
 async def possessions_bulk_set_costume_favorite(request: Request):
     try:
@@ -85,7 +82,6 @@ async def possessions_bulk_set_costume_favorite(request: Request):
         return respond(BooleanResult())
 
 
-# /api/Possessions/SortFavoriteStamps
 @router.post(
     "/api/Possessions/SortFavoriteStamps", name="Possessions_SortFavoriteStamps"
 )
@@ -99,7 +95,6 @@ async def possessions_sort_favorite_stamps(request: Request):
             row = await s.one("Stamp")
             if not row:
                 raise Rejected()
-            # a reorder keeps exactly the current favorites, only their sequence changes
             current = set(row["favoriteStampMasterIds"] or [])
             await s.update(
                 "Stamp",

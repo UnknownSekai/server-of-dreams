@@ -1,11 +1,3 @@
-"""Master-driven Anthology/audition progression + lesson & music-course lives.
-
-These wrap the ``routes.lives`` Start/Finish/Retire handlers (via a per-request bound app
-that shares the active transaction) and layer progression on top, so the base live logic
-stays untouched. Installed by prepending the router, so these take precedence over the base
-handlers.
-"""
-
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, Request
@@ -199,7 +191,6 @@ async def apply_progress(s, mode, ident, score, acts, cleared, result):
     result.audition_before_phase = before
     result.audition_after_phase = max(before, achieved)
     things = []
-    # the official challenge clear awards the stages in their master order
     targets = sorted(
         (
             x
@@ -239,7 +230,6 @@ async def apply_progress(s, mode, ident, score, acts, cleared, result):
             )
             values[field] = new
             await s.insert("AuditionClear", **values)
-    # preserve reward entries in official order (including repeated item types)
     result.audition_rewards = []
     for thing in sorted(things, key=lambda t: t[0]):
         result.audition_rewards.extend(await s.grant([thing]))
@@ -332,9 +322,6 @@ async def retire(request: Request):
         return await call_bound(request, s, upstream.lives_retire)
 
 
-# ---- Lessons ----
-
-
 @router.post("/api/Lessons/{base}/CreateParty")
 async def create_lesson(request: Request, base: int):
     try:
@@ -421,8 +408,6 @@ async def start_lesson(request: Request):
             await daily(s)
             if not any(cid for _, cid in lesson_slots(row)):
                 raise Rejected("Empty lesson party")
-            # a temporary party exists only within this transaction and is removed before
-            # return, so no phantom party or slot ever appears on the account
             party_id = max([r["id"] for r in await s.rows("Party")] + [0]) + 1
             await s.conn.execute(
                 q.upsert_party(
@@ -481,9 +466,6 @@ async def start_lesson(request: Request):
         return respond(unit, present=s.present())
     except Rejected as e:
         return respond(None, faults=[fault("InvalidLesson", str(e))])
-
-
-# ---- Music course ----
 
 
 @router.post("/api/Lives/StartMusicCourseLive")

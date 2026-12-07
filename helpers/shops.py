@@ -1,17 +1,3 @@
-"""Shop master-data lookups, availability windows, and paying for things.
-
-The four shops the routes serve all share the same shape -- an entry names what you get
-(``thing_*``) and what it costs (``required_*``) -- but each keeps that in its own master
-table and tracks its limits in its own per-user table:
-
-- **exchange shop**: ExchangeShopMaster.lineup[] (ExchangeShopThing), limits in
-  ``exchange_limit``, which resets per the entry's ShopReplaceTypes period.
-- **market**: MarketFrameThingMaster, rolled per user into ``market_thing``.
-- **permanent market**: PermanentMarketThingMaster, lifetime limits in
-  ``permanent_market_thing``.
-- **jewel shop**: JewelShopItemMaster, real-money packs, counted in ``jewel_shop``.
-"""
-
 import random
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -20,16 +6,9 @@ from db.user import add_currency, get_currencys, get_items, increment_item_stock
 from helpers.cache import cache
 from models.enums import ShopReplaceTypes, ThingTypes
 
-# jewels for each successive manual market refresh within one day. Ten entries because ten
-# is the daily ceiling -- past that the market cannot be refreshed again until reset.
 MARKET_REFRESH_COSTS = (10, 20, 30, 30, 30, 50, 50, 50, 50, 50)
 MARKET_MAX_REFRESHES = len(MARKET_REFRESH_COSTS)
 
-# The market turns over twice a day, at 11:00 and 23:00 JST. Everything about it resets on
-# that one boundary: new frames, every hasPurchased cleared, and the paid-refresh count back
-# to zero -- so the ten refreshes above are ten per *period*, twice a day, not ten per day.
-# Note this is the market's own clock, unrelated to the 05:00 JST daily reset that
-# helpers/daily.py restores daily allowances on.
 MARKET_RESET_HOURS = (11, 23)
 _JST = timezone(timedelta(hours=9))
 
@@ -40,20 +19,17 @@ _JST = timezone(timedelta(hours=9))
 MARKET_DISCOUNT_PERCENT = 10
 MARKET_DISCOUNT_CHANCE = 2 / 15
 
-# Unlocking a song costs 10 tickets; buying one song's Olivier chart costs 1. Both are
-# fixed prices with no master row behind them -- ExchangeShopMaster has no category 6
-# (Music) entry at all, so nothing in masterdata prices either one.
 MUSIC_UNLOCK_ITEM_ID = 130001
 MUSIC_UNLOCK_COST = 10
 MUSIC_SCORE_ITEM_ID = 130001
 MUSIC_SCORE_COST = 1
 
-_EXCHANGE_THINGS: dict = {}  # ExchangeShopThing.id -> (shop master, thing)
+_EXCHANGE_THINGS: dict = {}
 _MARKET_FRAMES: dict = {}
-_MARKET_POOLS: dict = {}  # frame number -> [MarketFrameThingMaster ids]
+_MARKET_POOLS: dict = {}
 _PERMANENT: dict = {}
 _JEWEL_ITEMS: dict = {}
-_LIVE_MUSIC: dict = {}  # LiveMaster.id -> music_master_id
+_LIVE_MUSIC: dict = {}
 
 
 def _build() -> None:
@@ -63,9 +39,6 @@ def _build() -> None:
         for thing in shop.lineup or []:
             _EXCHANGE_THINGS[thing.id_] = (shop, thing)
     _MARKET_FRAMES.update({f.id_: f for f in cache.market_frame_thing_master})
-    # a frame's candidates are encoded in the master id: id // 100 is the frame it can
-    # appear in, id % 100 the variant. The 138 rows fall into exactly 15 such groups, and
-    # every id in the captured market sits in the group matching its own frame_number.
     for master_id in _MARKET_FRAMES:
         _MARKET_POOLS.setdefault(master_id // 100, []).append(master_id)
     _PERMANENT.update({p.id_: p for p in cache.permanent_market_thing_master})
@@ -206,7 +179,7 @@ def period_until(
     elif kind == ShopReplaceTypes.Monthly:
         end = (midnight.replace(day=1) + timedelta(days=32)).replace(day=1)
     else:
-        return None  # None_ / DailyPassExpired never roll over on a clock
+        return None
     return int(end.timestamp() * 1_000_000)
 
 
@@ -257,6 +230,4 @@ async def charge(
         await conn.execute(increment_item_stock(user_id, thing_id, -quantity))
         return {"Item"}
 
-    # nothing else is ever priced in a captured shop entry -- every required_thing_type seen
-    # is Item, Coin or Jewel. Refuse rather than silently letting a purchase through free.
     return None

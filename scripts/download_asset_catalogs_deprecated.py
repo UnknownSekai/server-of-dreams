@@ -1,16 +1,3 @@
-"""DEPRECATED: fetched catalogs from the live CDN, which is dead (EOS 410 GONE). The
-catalogs now ship inside each ``<kind>-<platform>`` release zip, so
-``scripts.download_all_assets`` writes them. Kept for reference only.
-
-Download and decompress the Unity Addressables asset catalogs.
-
-    python -m scripts.download_asset_catalogs_deprecated
-
-Each ``catalog_<ver>.json.br`` is a Brotli-compressed Addressables catalog. This
-fetches every kind/platform pair and writes the decompressed catalog to
-``_data/assets/<kind>/<platform>/catalog.json``.
-"""
-
 import sys
 import urllib.error
 import urllib.request

@@ -1,8 +1,3 @@
-"""Daily-usage reset at 05:00 JST. ``DailyLimit`` tracks how many times each capped action
-was used today (autoplay, lessons, free course challenges); when a data-fetch happens after
-the day's reset boundary, those usage counters go back to zero and lastRefreshedAt advances.
-"""
-
 import datetime
 import time
 
@@ -11,7 +6,6 @@ from db.user import get_daily_limits, update_daily_limit
 _JST = datetime.timezone(datetime.timedelta(hours=9))
 _MICRO = 1_000_000
 
-# usage counters reset to zero at 05:00 JST
 _USAGE_FIELDS = ("autoPlayTimes", "dailyLessonTimes", "musicCourseFreeChallengeTimes")
 
 

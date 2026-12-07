@@ -1,21 +1,3 @@
-"""What awakening, talent bloom and sense enhancement cost.
-
-All three price a step off the character's ``CharacterMaster``:
-
-- **awakening** -- ``character_awakening_item_group_master_id`` lists the items for the phase
-  being left. Every group in the current masterdata describes only phase 0, so awakening is
-  the single step 0 -> 1, and the 42 characters with no group can't awaken at all.
-- **sense** -- ``sense_enhance_item_group_master_id`` lists the items for each level being
-  left, so a multi-level jump is the sum of the steps it passes through.
-- **bloom** -- ``CharacterBloomItemMaster`` keyed by (rarity, stage being left): a count of
-  the character's own pieces, plus a flat item cost on the last stage of a 6-stage character.
-
-Pieces have a generic stand-in the player may pay with instead -- ジュゴン像 for an ordinary
-piece (at the piece's own ``dugong_required_amount`` exchange rate) and the character base's
-万能ダイピース for a dai piece. The request carries no choice of payment, so :func:`bloom_cost`
-decides: own pieces first, generic for whatever is missing.
-"""
-
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -41,9 +23,6 @@ def _add(cost: dict, item_master_id: int, quantity: int) -> None:
     cost[item_master_id] = cost.get(item_master_id, 0) + quantity
 
 
-# --- awakening ---------------------------------------------------------------------------
-
-
 def max_awakening_phase(master) -> int:
     """The phase an awakened character sits at (0 when it can't awaken)."""
     group = _by_id("character_awakening_item_group_master").get(
@@ -66,9 +45,6 @@ def awakening_cost(master, phase: int) -> Optional[dict]:
         if item.awakening_phase == phase:
             _add(cost, item.item_master_id, item.required_quantity)
     return cost or None
-
-
-# --- sense enhancement -------------------------------------------------------------------
 
 
 def max_sense_level(master) -> int:
@@ -97,9 +73,6 @@ def sense_enhance_cost(master, level_from: int, level_to: int) -> Optional[dict]
         for item in step:
             _add(cost, item.item_master_id, item.required_quantity)
     return cost
-
-
-# --- talent bloom ------------------------------------------------------------------------
 
 
 def max_talent_stage(master, now: Optional[datetime] = None) -> int:
@@ -132,7 +105,6 @@ def _piece(character_master_id: int, bloom_item_type):
 def _generic_piece(master, step, piece) -> tuple[Optional[int], int]:
     """The stand-in item for a step's piece, and how many of it one piece is worth."""
     if int(step.talent_bloom_item_type) == int(TalentBloomItemTypes.ActorDaiPiece):
-        # dai pieces are covered by the character base's 万能ダイピース, one for one
         for row in cache.character_base_bloom_generic_item_master:
             if row.character_base_master_id == master.character_base_master_id and int(
                 row.talent_bloom_item_type

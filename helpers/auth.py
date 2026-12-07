@@ -19,8 +19,8 @@ from models import AccountRegistResult, AuthenticateResult, LoginResult
 
 _JWT_ISS = "server-of-dreams"
 _JWT_AUD = "github.com/UnknownSekai/server-of-dreams"
-_TOKEN_TTL = 3600  # register token
-_SESSION_TTL = 86400  # authenticated session token
+_TOKEN_TTL = 3600
+_SESSION_TTL = 86400
 _JST = datetime.timezone(datetime.timedelta(hours=9))
 
 
@@ -98,7 +98,6 @@ async def register(payload, app) -> AccountRegistResult:
         user_id = await _new_user_id(conn)
         token = make_jwt(user_id)
         now = int(time.time())
-        # lastLoginAt=0 marks "never logged in" so the first Login can emit the full present
         await conn.execute(
             create_account(user_id, secrets.token_urlsafe(24), "Android", now, 0)
         )
@@ -109,7 +108,6 @@ async def register(payload, app) -> AccountRegistResult:
 
 
 async def authenticate(payload, app) -> AuthenticateResult:
-    # the login_token is a token we issued earlier; accept it even if expired.
     user_id = decode_jwt(getattr(payload, "login_token", "") or "", verify_exp=False)
     if user_id is None:
         return AuthenticateResult(token="", ban_level=0, warned_until=None)

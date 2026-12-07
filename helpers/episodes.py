@@ -1,12 +1,3 @@
-"""Episode scene scripts.
-
-The vendored ``_data/episodes/<id>.json`` files each hold an episode's metadata plus its
-``EpisodeDetail`` -- the full script, one entry per scene line. The client fetches that script
-as a msgpack ``.bin`` (an ``EpisodeDetailResult[]``); this packs it on demand and caches the
-result. ``bin_hashes.json`` maps each episode id to its ``"<id>_<hash>"`` blob name, used to
-build the download URL.
-"""
-
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -34,21 +25,16 @@ def scene_bin_name(episode_id: int) -> Optional[str]:
 
 
 def _asset_base() -> str:
-    # scene bins are served under /master-data/production/scenes/ (see routes/episodes.py),
-    # so build the client-facing URL off the same master-data base.
     return str(config["master_data_url"]).rstrip("/")
 
 
-# episode-master tables that carry title/order and link to a StoryMaster (its .type is the
-# story type: Main/Event/Special). CharacterEpisodeMaster has no story link and no title --
-# its episodes are Side stories.
 _STORY_EPISODE_TABLES = (
     "episode_master",
     "story_event_episode_master",
     "special_episode_master",
 )
 
-_EPISODE_META: dict = {}  # episode_master_id -> (title, order, StoryTypes)
+_EPISODE_META: dict = {}
 
 
 def _build_meta() -> None:
@@ -90,7 +76,7 @@ def episode_result(episode_id: int) -> Optional[EpisodeResult]:
     meta = _EPISODE_META.get(episode_id)
     if (
         meta is None
-    ):  # absent from master data == a Character (StoryType 4) episode -> local
+    ):
         meta = _local_meta(episode_id)
         if meta is None:
             return None
@@ -103,17 +89,14 @@ def episode_result(episode_id: int) -> Optional[EpisodeResult]:
     )
 
 
-# The 歌劇目録 (opera catalogue) items -- their item category. It's the extra reward for reading
-# ALL of an episode's text, but only for MAIN-story episodes (EpisodeMaster). Event packages
-# also carry the item as a normal read reward, but their full-read grants no extra copy.
 _CATALOGUE_ITEM_CATEGORY = 13
 
 _READ_REWARDS: dict = (
     {}
-)  # episode id -> read reward (the full package, chapter-all excluded)
+)
 _READALL_REWARDS: dict = (
     {}
-)  # main episode id -> read-all reward (the catalogue item[s])
+)
 
 
 def _build_rewards() -> None:

@@ -1,23 +1,8 @@
-"""Wire DTOs for the realtime hubs, in MessagePack-CSharp array form.
-
-The game's serializer writes ``[MessagePackObject]`` types as **arrays indexed by
-``[Key(n)]``**, not as maps: a gap becomes ``nil`` and the length is
-``max(key) + 1``. ``MultiLiveUser`` therefore always goes out as 14 elements even
-when the last few are nil.
-
-Layouts come from the client's serialized realtime types and are cross-checked against a
-live capture in ``realtime/tests``. Field ORDER matters: getting one wrong shifts every
-following value and the client misreads silently.
-"""
-
 from __future__ import annotations
 
 from typing import Any, Optional
 
 
-# --------------------------------------------------------------------------- #
-# Enums (values from the client)
-# --------------------------------------------------------------------------- #
 class MultiLiveHallType:
     None_ = 0
     Sirius = 11
@@ -56,9 +41,6 @@ class ClearLamps:
     Clear = 1
 
 
-# --------------------------------------------------------------------------- #
-# DTO helpers
-# --------------------------------------------------------------------------- #
 def _arr(size: int) -> list:
     """An array of ``size`` nils, the shape MessagePack-CSharp writes."""
     return [None] * size
@@ -70,9 +52,6 @@ def _fill(arr: list, key: int, value: Any) -> list:
     return arr
 
 
-# --------------------------------------------------------------------------- #
-# MultiLiveCharacter -- 11 elements (Key 0..10)
-# --------------------------------------------------------------------------- #
 def multi_live_character(
     *,
     m_character_id: int = 0,
@@ -109,9 +88,6 @@ def multi_live_character(
     return a
 
 
-# --------------------------------------------------------------------------- #
-# MultiLiveUser -- 14 elements (Key 0..13)
-# --------------------------------------------------------------------------- #
 def multi_live_user(
     *,
     member_id: int,
@@ -152,9 +128,6 @@ def multi_live_user(
     return a
 
 
-# --------------------------------------------------------------------------- #
-# Results
-# --------------------------------------------------------------------------- #
 def multi_live_create_private_hall_result(
     *,
     is_succeeded: bool,
@@ -218,9 +191,6 @@ def multi_live_fetch_users_result(
     return a
 
 
-# --------------------------------------------------------------------------- #
-# Argument readers (client -> server)
-# --------------------------------------------------------------------------- #
 def read_join_public_hall(args) -> dict:
     """``JoinPublicHallAsync(liveSettingMasterId, userName, userNamePlateColorId, leaderCharacter)``."""
     args = _as_list(args)
@@ -356,9 +326,6 @@ def read_try_send_chat(args) -> dict:
     }
 
 
-# --------------------------------------------------------------------------- #
-# Circle chat / activity log wire DTOs
-# --------------------------------------------------------------------------- #
 def circle_chat(
     *,
     chat_id: int,
@@ -473,9 +440,6 @@ def multi_live_invitation(
     return a
 
 
-# --------------------------------------------------------------------------- #
-# Internal
-# --------------------------------------------------------------------------- #
 def _as_list(v) -> list:
     if isinstance(v, (list, tuple)):
         return list(v)

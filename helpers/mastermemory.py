@@ -1,21 +1,10 @@
-"""Read/write MasterMemory database blobs (the ``mastermemory_*.db`` master data).
-
-Format: a MessagePack map ``tableName -> [offset, length]`` followed by a data
-region of per-table blobs. Each blob is either a plain MessagePack array of rows
-or a MessagePack-C# ``Lz4Block`` (ext type 99) wrapping ``[uncompressed_len]
-[lz4-block bytes]``. A row is a MessagePack array of columns in ``[Key(n)]`` order.
-
-``to_json``/``from_json`` make the rows JSON-safe by tagging the MessagePack types
-that JSON can't hold (DateTime timestamps, byte arrays, extensions).
-"""
-
 import base64
 
 import lz4.block
 import msgpack
 
-_LZ4_BLOCK = 99  # MessagePack-C# MessagePackCompression.Lz4Block ext code
-_COMPRESS_MIN = 64  # only compress blobs at least this large
+_LZ4_BLOCK = 99
+_COMPRESS_MIN = 64
 
 
 def unpack(db: bytes) -> dict:

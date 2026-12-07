@@ -30,12 +30,10 @@ async def _apply_slot_edits(conn, user_id: int, payload: EditPartyPayload) -> li
     for edit in payload.party_slots or []:
         slot = owned.get(edit.u_party_slot_id)
         if slot is None:
-            continue  # not one of this user's slots -- ignore, never create
+            continue
         updated = slot.model_copy(
             update={
                 "characterId": edit.u_character_id,
-                # NB the payload orders these accessory-then-poster, the reverse of the
-                # PartySlot entity -- confirmed against a capture, don't "fix" it
                 "posterId": edit.u_poster_id,
                 "accessoryId": edit.u_accessory_id,
                 "bonusAbilityEnableFlags": int(edit.bonus_ability_enable_flags),
@@ -61,7 +59,6 @@ async def _set_leader(conn, user_id: int, party_id: int, position: int) -> list:
     return [data_object("Party", party)]
 
 
-# /api/Parties/{uPartyId}/ChangeName
 @router.post("/api/Parties/{uPartyId}/ChangeName", name="Party_ChangePartyName")
 async def party_change_party_name(request: Request, uPartyId: int):
     app: YumeApp = request.app
@@ -76,7 +73,7 @@ async def party_change_party_name(request: Request, uPartyId: int):
             (p for p in await conn.fetch(get_partys(user_id)) if p.id == uPartyId), None
         )
         if party is None:
-            return respond(BooleanResult())  # not the caller's party
+            return respond(BooleanResult())
         if party.name != payload.name:
             await conn.execute(update_party_name(user_id, uPartyId, payload.name))
             party.name = payload.name
@@ -84,7 +81,6 @@ async def party_change_party_name(request: Request, uPartyId: int):
     return respond(BooleanResult(is_success=True), present=present)
 
 
-# /api/Parties/ChangeTripleCastPartyName?partyOrder=&newName=
 @router.post(
     "/api/Parties/ChangeTripleCastPartyName", name="Party_ChangeTripleCastPartyName"
 )
@@ -92,19 +88,17 @@ async def party_change_triple_cast_party_name(
     request: Request, partyOrder: Optional[int] = None, newName: Optional[str] = None
 ):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(BooleanResult())
 
 
-# /api/Parties/{srcOrder}/CopyTo/{destOrder}
 @router.post("/api/Parties/{srcOrder}/CopyTo/{destOrder}", name="Party_CopyParty")
 async def party_copy_party(request: Request, srcOrder: int, destOrder: int):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(BooleanResult())
 
 
-# /api/Parties/{uPartyId}/EditParty
 @router.post("/api/Parties/{uPartyId}/EditParty", name="Party_EditParty")
 async def party_edit_party(request: Request, uPartyId: int):
     app: YumeApp = request.app
@@ -115,8 +109,6 @@ async def party_edit_party(request: Request, uPartyId: int):
 
     async with app.acquire_db() as conn:
         present = await _apply_slot_edits(conn, user_id, payload)
-        # leader_position rides along on the same payload (null = leave it alone) and lives
-        # on the party row, not the slots
         if payload.leader_position is not None:
             present += await _set_leader(
                 conn, user_id, uPartyId, payload.leader_position
@@ -124,14 +116,13 @@ async def party_edit_party(request: Request, uPartyId: int):
     return respond(BooleanResult(is_success=True), present=present)
 
 
-# /api/Parties/{uPartyId}/SetLeader/{leaderPosition}
 @router.post(
     "/api/Parties/{uPartyId}/SetLeader/{leaderPosition}", name="Party_EditParty2"
 )
 async def party_edit_party2(request: Request, uPartyId: int, leaderPosition: int):
     app: YumeApp = request.app
     user_id = current_user_id(request)
-    payload = {}  # no payload -- both operands are path segments
+    payload = {}
     if user_id is None:
         return respond(BooleanResult())
 
@@ -140,7 +131,6 @@ async def party_edit_party2(request: Request, uPartyId: int, leaderPosition: int
     return respond(BooleanResult(is_success=True), present=present)
 
 
-# /api/Parties/{uPartyId}/EditPosition
 @router.post("/api/Parties/{uPartyId}/EditPosition", name="Party_EditPartyPosition")
 async def party_edit_party_position(request: Request, uPartyId: int):
     app: YumeApp = request.app
@@ -159,8 +149,6 @@ async def party_edit_party_position(request: Request, uPartyId: int):
                 continue
             changed.append(slot.model_copy(update={"position": edit.position}))
         if changed:
-            # a reorder is a permutation, so the whole set moves at once -- one statement,
-            # no intermediate state where two slots share a position
             await conn.execute(
                 update_party_slot_positions(
                     user_id, [(s.id, s.position) for s in changed]
@@ -170,7 +158,6 @@ async def party_edit_party_position(request: Request, uPartyId: int):
     return respond(BooleanResult(is_success=True), present=present)
 
 
-# /api/Parties/{uPartyId}/EditPartyWithRecommended
 @router.post(
     "/api/Parties/{uPartyId}/EditPartyWithRecommended",
     name="Party_EditPartyWithRecommended",
@@ -182,8 +169,6 @@ async def party_edit_party_with_recommended(request: Request, uPartyId: int):
     if user_id is None or payload is None:
         return respond(BooleanResult())
 
-    # the client picks the recommended members itself and submits them in the same shape as
-    # a manual edit, so this is the same write -- the "recommend" part is entirely client-side
     async with app.acquire_db() as conn:
         present = await _apply_slot_edits(conn, user_id, payload)
         if payload.leader_position is not None:
@@ -193,7 +178,6 @@ async def party_edit_party_with_recommended(request: Request, uPartyId: int):
     return respond(BooleanResult(is_success=True), present=present)
 
 
-# /api/Parties/EditTripleCastBasic?partyOrder=&tripleCastGroupOrder=
 @router.post("/api/Parties/EditTripleCastBasic", name="Party_EditTripleCastBasic")
 async def party_edit_triple_cast_basic(
     request: Request,
@@ -201,11 +185,10 @@ async def party_edit_triple_cast_basic(
     tripleCastGroupOrder: Optional[int] = None,
 ):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(BooleanResult())
 
 
-# /api/Parties/EditTripleCastParty?partyOrder=
 @router.post("/api/Parties/EditTripleCastParty", name="Party_EditTripleCastParty")
 async def party_edit_triple_cast_party(
     request: Request, partyOrder: Optional[int] = None
@@ -215,7 +198,6 @@ async def party_edit_triple_cast_party(
     return respond(BooleanResult())
 
 
-# /api/Parties/EditTripleCastPartySlotPosition?partyOrder=
 @router.post(
     "/api/Parties/EditTripleCastPartySlotPosition",
     name="Party_EditTripleCastPartySlotPosition",
@@ -228,16 +210,14 @@ async def party_edit_triple_cast_party_slot_position(
     return respond(BooleanResult())
 
 
-# /api/Parties/{uPartyId}/SetMultiParty
 @router.post("/api/Parties/{uPartyId}/SetMultiParty", name="Party_SetMultiParty")
 async def party_set_multi_party(request: Request, uPartyId: int):
     app: YumeApp = request.app
     user_id = current_user_id(request)
-    payload = {}  # no payload -- the party is the path segment
+    payload = {}
     if user_id is None:
         return respond(BooleanResult())
 
-    # "which of my parties do I bring to multi-live" is a user preference, not party state
     present: list = []
     async with app.acquire_db() as conn:
         pref = next(iter(await conn.fetch(get_user_preferences(user_id))), None)
@@ -248,7 +228,6 @@ async def party_set_multi_party(request: Request, uPartyId: int):
     return respond(BooleanResult(is_success=True), present=present)
 
 
-# /api/Parties/SetTripleCastPartyLeaderPosition?partyOrder=&leaderPosition=
 @router.post(
     "/api/Parties/SetTripleCastPartyLeaderPosition",
     name="Party_SetTripleCastPartyLeaderPosition",
@@ -259,5 +238,5 @@ async def party_set_triple_cast_party_leader_position(
     leaderPosition: Optional[int] = None,
 ):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(BooleanResult())

@@ -1,23 +1,3 @@
-"""Live rate (the per-chart / player rating for Stella-or-lower charts).
-
-A chart's live rate = its level + an achievement-based adjustment. Charts with no live rate:
-Olivier (an Olivier play only updates achievement_rate_result, the raw
-best %, never the live rating) and any chart of a long-version song (MusicMaster.is_long_version).
-For those, live_rate_result is 0/0 (best_ever and this_time) and the total rate is unchanged
-regardless of the result. The player's total rate is the sum of the best live rate of their
-top 30 charts.
-
-Achievement-rate -> adjustment breakpoints, LINEARLY interpolated between them (they are
-knots on a piecewise-linear curve, not a step function):
-  101.00% +6.05 | 100.95% +6.00 | 100.75% +4.50 | 100.50% +3.00 | 100.25% +2.25
-  100.00% +1.50 |  99.00% +0.75 |  98.00% +0.00 |  97.50% -1.00
-Clamped at both ends: >=101% is +6.05, <=97.50% is -1.00 (lower brackets aren't published).
-
-Interpolation confirmed against captures: two charts, two achievement rates each, all four
-solving to the same integer level per chart (100.9933%/100.9559% -> level 29; 100.7306%/
-100.3794% -> level 31). A step function would not reproduce any of the four.
-"""
-
 import math
 from typing import Optional
 
@@ -61,14 +41,12 @@ def _rated_chart(live_master_id: int):
 
 
 def _adjustment(rate: float) -> float:
-    # piecewise-LINEAR interpolation between the breakpoints (not a step function):
-    # e.g. 100.358% between 100.25 (+2.25) and 100.50 (+3.00) -> +2.574
     if rate >= _ADJUSTMENTS[0][0]:
-        return _ADJUSTMENTS[0][1]  # clamp above the top breakpoint (>=101% -> +6.05)
+        return _ADJUSTMENTS[0][1]
     if rate <= _ADJUSTMENTS[-1][0]:
         return _ADJUSTMENTS[-1][
             1
-        ]  # floor below the bottom breakpoint (<=97.5% -> -1.00)
+        ]
     for (hi_r, hi_a), (lo_r, lo_a) in zip(_ADJUSTMENTS, _ADJUSTMENTS[1:]):
         if lo_r <= rate <= hi_r:
             return lo_a + (rate - lo_r) / (hi_r - lo_r) * (hi_a - lo_a)
@@ -76,7 +54,6 @@ def _adjustment(rate: float) -> float:
 
 
 def live_rate(level: int, rate: float) -> float:
-    # TRUNCATED to 2dp, not rounded
     return math.floor((level + _adjustment(rate)) * 100) / 100
 
 
@@ -110,13 +87,6 @@ def chart_live_rate_result(
     return best_ever, live_rate(lm.level, this_rate)
 
 
-# --- Olivier star badge (SpRate) ---------------------------------------------------------
-#
-# Olivier charts (difficulty 5, levels 101-110 = ★1..★10) award star-badge points (SpRate)
-# instead of a live rate. Points = base (by achievement rate x star level) + bonus (up to +8).
-# The player's total SpRate is the sum of their best points per chart.
-
-# base points, highest achievement-rate threshold first; columns are ★1..★10
 _SP_RATE_BASE = (
     (100.95, (60, 70, 80, 90, 100, 110, 120, 130, 140, 150)),
     (100.90, (59, 69, 79, 89, 99, 109, 118, 128, 138, 148)),
@@ -144,7 +114,6 @@ _SP_RATE_BASE = (
     (89.00, (14, 18, 22, 26, 27, 28, 31, 35, 39, 41)),
     (80.00, (5, 6, 7, 8, 9, 10, 11, 12, 13, 14)),
 )
-# loss-count (notes judged below PERFECT*) thresholds, +1 for each the play is at or under
 _SP_RATE_LOSS_THRESHOLDS = (10, 30, 50, 75, 100)
 
 
@@ -152,7 +121,7 @@ def _sp_rate_base(stella_lv: int, rate: float) -> int:
     for threshold, points in _SP_RATE_BASE:
         if rate >= threshold:
             return points[stella_lv - 1]
-    return 0  # below the lowest bracket earns no base points
+    return 0
 
 
 def _sp_rate_bonus(clear_lamp: int, loss_count: int) -> int:

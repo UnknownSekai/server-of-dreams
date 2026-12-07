@@ -1,12 +1,3 @@
-"""Seed a brand-new account's default data (from a captured Data_GetUserData).
-
-``default_account.json`` holds the initial entities of a fresh account (User,
-UserProfile, Currency, starting Characters/Parties/Missions/Inbox, ...) as
-camelCase DB rows with no account identity baked in. On registration each row is
-inserted for the new userId: the account-singleton entities take the new userId as
-their ``id``, and the chosen player name is applied to the profile.
-"""
-
 import json
 import random
 import re
@@ -24,7 +15,6 @@ _SEED = json.loads(
         encoding="utf-8"
     )
 )
-# entities that are 1:1 with the account -- their id is the userId
 _ACCOUNT_ENTITIES = {
     "User",
     "UserProfile",
@@ -35,7 +25,7 @@ _ACCOUNT_ENTITIES = {
     "Restriction",
     "Notification",
 }
-_INBOX_TTL_MICROS = 30 * 86400 * 1_000_000  # packages are claimable for 30 days
+_INBOX_TTL_MICROS = 30 * 86400 * 1_000_000
 
 
 def _table(type_name: str) -> str:
@@ -47,10 +37,10 @@ def _invitation_code() -> str:
 
 
 async def create_default_user_data(conn, user_id: int, name: str) -> None:
-    now = int(time.time() * 1_000_000)  # epoch microseconds
+    now = int(time.time() * 1_000_000)
     for type_name, rows in _SEED.items():
         upsert = getattr(db_user, f"upsert_{_table(type_name)}", None)
-        if upsert is None:  # entity has no table yet (e.g. PartySlot)
+        if upsert is None:
             continue
         sql = None
         args_seq = []
@@ -60,8 +50,8 @@ async def create_default_user_data(conn, user_id: int, name: str) -> None:
                 row["id"] = user_id
             if type_name == "User":
                 row["hashUserId"] = hash_id(user_id)
-                row["gameStartAt"] = now  # account created now
-                row["maxStaminaRestoredAt"] = now  # starts at full stamina
+                row["gameStartAt"] = now
+                row["maxStaminaRestoredAt"] = now
             if type_name == "UserProfile":
                 row["name"] = name
             if type_name == "FriendInvitation":
@@ -72,13 +62,13 @@ async def create_default_user_data(conn, user_id: int, name: str) -> None:
                 row["lastRefreshedAt"] = now
             if (
                 type_name == "Inbox"
-            ):  # anchor the claim window to signup, not the capture
+            ):
                 row["sentAt"] = now
                 row["receiveLimitAt"] = now + _INBOX_TTL_MICROS
             query = upsert(user_id, row)
-            sql = query.sql  # identical for every row of a table
+            sql = query.sql
             args_seq.append(query.args)
-        if sql is not None:  # one batched round-trip per table instead of one per row
+        if sql is not None:
             await conn.execute_batch(sql, args_seq)
 
     if config.get("grant_music_tickets"):

@@ -1,13 +1,3 @@
-"""Give a thing to a user's present box (inbox), unclaimed.
-
-    python -m scripts.give_present --user 123 --type Jewel --amount 500 --message "Sorry!"
-    python -m scripts.give_present --user 123 --type Item --thing-id 130001 --amount 10 -m "Here"
-
---type is a ThingTypes name (Coin/Jewel/Item/Character/...) or its integer. --thing-id is required
-for everything except Coin/Jewel/Stamina (which have no id). The user claims it in-game like any
-other present.
-"""
-
 import argparse
 import datetime
 import random
@@ -21,7 +11,6 @@ from models.enums import ThingTypes
 
 _MICRO = 1_000_000
 _NO_ID_TYPES = {ThingTypes.Coin, ThingTypes.Jewel, ThingTypes.Stamina}
-# receive-by limit; far enough out that the present effectively never expires
 _RECEIVE_LIMIT = int(
     datetime.datetime(2100, 1, 1, tzinfo=datetime.timezone.utc).timestamp() * _MICRO
 )

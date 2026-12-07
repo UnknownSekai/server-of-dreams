@@ -64,18 +64,16 @@ async def read_story(request: Request, eid: int, read_all: bool):
         return respond([])
 
 
-# Scene script blob: EpisodeDetailResult[] packed to msgpack, served as the .bin the client
-# downloads (from an EpisodeResult.EpisodeDetailAssetSource)
 @router.get("/master-data/production/scenes/{filename}", name="Episodes_SceneBin")
 async def episodes_scene_bin(request: Request, filename: str) -> Response:
     if not filename.endswith(".bin"):
         raise HTTPException(status_code=404)
-    name = filename[:-4]  # "<id>_<hash>"
+    name = filename[:-4]
     try:
         episode_id = int(name.split("_", 1)[0])
     except ValueError:
         raise HTTPException(status_code=404)
-    if name != scene_bin_name(episode_id):  # id + hash must match the manifest exactly
+    if name != scene_bin_name(episode_id):
         raise HTTPException(status_code=404)
     data = episode_scene_bin(episode_id)
     if data is None:
@@ -83,26 +81,20 @@ async def episodes_scene_bin(request: Request, filename: str) -> Response:
     return Response(content=data, media_type="application/octet-stream")
 
 
-# /api/Episodes/{episodeMasterId}/Read  (read by skipping -> has_read_all = false)
 @router.post("/api/Episodes/{episodeMasterId}/Read", name="Episodes_CompleteRead")
 async def episodes_complete_read(request: Request, episodeMasterId: int):
     return await read_story(request, episodeMasterId, False)
 
 
-# /api/Episodes/{episodeMasterId}/ReadAll  (read all the text -> has_read_all = true)
 @router.post("/api/Episodes/{episodeMasterId}/ReadAll", name="Episodes_CompleteReadAll")
 async def episodes_complete_read_all(request: Request, episodeMasterId: int):
     return await read_story(request, episodeMasterId, True)
 
 
-# /api/Episodes/{episodeMasterId}/GetDetails
 @router.post(
     "/api/Episodes/{episodeMasterId}/GetDetails", name="Episodes_GetEpisodeDetail"
 )
 async def episodes_get_episode_detail(request: Request, episodeMasterId: int):
-    # Returns a single EpisodeResult (title/storyType/order + EpisodeDetailAssetSource); the
-    # client downloads that asset source to get the EpisodeDetailResult[] script. Local
-    # metadata fills in the title/order/story type when available.
     result = episode_result(episodeMasterId)
     metadata = _local_meta(episodeMasterId)
     if result and metadata:

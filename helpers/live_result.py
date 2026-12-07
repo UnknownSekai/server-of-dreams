@@ -1,17 +1,3 @@
-"""Live-finish result computation for Lives/FinishAndValidate.
-
-Everything here is derived from payload.base_score_blocks, one block per judged note. The
-client sends judges=null (and score/max_combo/is_cleared as 0/0/false), so the note judges
-are only recoverable as the timing_type spread across those blocks.
-
-- clear lamp: from is_cleared + the block timings (Fail / Clear / FC / AP).
-- rate grade: AchievementRateExtensions.GetAchievementRateGrade thresholds (reversed from 0xa5f97d8).
-- achievement rate: exact mirror of InputCollector.CalculateAchievementRate (0xb94cf38) --
-  sum(weight[timing]) / note count. Only GOOD/GREAT/PERFECT/PERFECT_STAR carry weight;
-  MISS/BAD contribute 0 to the numerator but still count in the denominator, so misses drag
-  the rate down. Max attainable is 101 (all PERFECT_STAR).
-"""
-
 from models.enums import AchievementRateGrades, ClearLamps, TimingTypes
 from models import BaseScoreBlock, FinishLivePayload
 
@@ -22,8 +8,6 @@ _RATE_WEIGHT = {
     int(TimingTypes.PERFECT_STAR): 101.0,
 }
 
-# GetAchievementRateGrade(rate) thresholds (%), highest first (reversed from 0xa5f97d8).
-# Rate is capped at 101 in the binary; anything above returns None (unreachable in practice).
 _RATE_CAP = 101.0
 _GRADE_THRESHOLDS = (
     (100.95, AchievementRateGrades.SSS),

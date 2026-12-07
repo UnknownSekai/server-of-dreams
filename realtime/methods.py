@@ -1,28 +1,3 @@
-"""MagicOnion method ids for the realtime hubs.
-
-MagicOnion derives a method's id from its NAME, not its position in the
-interface::
-
-    id = FNV1A32(methodName) reinterpreted as a signed 32-bit int
-    h  = 2166136261
-    for byte in name.encode(): h = ((byte ^ h) * 16777619) & 0xFFFFFFFF
-
-Source of truth: ``MagicOnion.Client.SourceGenerator/Internal/FNV1A32.cs`` and
-``CodeAnalysis/MethodCollector.cs`` (which falls back to that hash when the
-method carries no ``[MethodId]`` attribute).
-
-Two consequences worth remembering:
-
-* The name hashed is the BARE declaration -- no namespace, no interface prefix,
-  and the ``Async`` suffix KEPT. Receiver callbacks keep their ``On`` prefix.
-* A method id does NOT identify a hub on its own. ``JoinAsync`` hashes to the
-  same value in ``ICircleHub`` and ``ICommonHub``; ``OnJoin`` likewise in both
-  receivers. Always pair an id with the hub it arrived on.
-
-The tables below mirror the client's hub interfaces. ``_METHOD_NAMES`` is built by hashing
-them, so the ids are computed rather than copied -- a stale literal cannot drift.
-"""
-
 from __future__ import annotations
 
 _MASK = 0xFFFFFFFF
@@ -36,9 +11,6 @@ def fnv1a32(name: str) -> int:
     return h - 2**32 if h >= 2**31 else h
 
 
-# --------------------------------------------------------------------------- #
-# Method tables (from the client's hub interfaces)
-# --------------------------------------------------------------------------- #
 MULTI_LIVE_HUB = [
     "CreatePrivateHallAsync",
     "JoinPrivateHallFromInviteAsync",
@@ -121,15 +93,12 @@ COMMON_RECEIVER = [
     "OnNotifyInviteMultiLiveFromFriend",
 ]
 
-# Hub interface name -> (client -> server methods, server -> client methods)
 HUBS = {
     "IMultiLiveHub": (MULTI_LIVE_HUB, MULTI_LIVE_RECEIVER),
     "ICircleHub": (CIRCLE_HUB, CIRCLE_RECEIVER),
     "ICommonHub": (COMMON_HUB, COMMON_RECEIVER),
 }
 
-# The service segment of the gRPC path. The client dials /<Interface>/Connect,
-# so this is what the :path looks like on the wire.
 HUB_PATH = {name: f"/{name}/Connect" for name in HUBS}
 
 
@@ -144,29 +113,20 @@ def _build_reverse() -> dict[int, str]:
     for requests, receivers in HUBS.values():
         for name in requests + receivers:
             out.setdefault(fnv1a32(name), name)
-    # Method id 0 is the reserved CONNECT frame, and it is NOT a hash of anything.
-    # The client sends ``[0, 0]`` as the first frame of every hub stream (verified in
-    # the captured session: it follows the server's marker on /ICircleHub/Connect), and
-    # the real server answers it with NOTHING -- it just starts accepting requests.
-    # Leaving 0 unregistered made the dispatcher treat it as an unknown method and
-    # reply with an error frame, which the client has no case for.
     out[0] = "Connect"
     return out
 
 
-# The reserved id MagicOnion uses for the connect frame. It is not derived from a name.
 CONNECT_METHOD_ID = 0
 
 
 METHOD_NAMES: dict[int, str] = _build_reverse()
 
-# method id -> name, scoped per hub interface (unambiguous lookups)
 METHOD_NAMES_BY_HUB: dict[str, dict[int, str]] = {
     hub: {fnv1a32(n): n for n in requests + receivers}
     for hub, (requests, receivers) in HUBS.items()
 }
 
-# The reverse direction: name -> id, per hub, for writing responses.
 METHOD_IDS_BY_HUB: dict[str, dict[str, int]] = {
     hub: {n: fnv1a32(n) for n in requests + receivers}
     for hub, (requests, receivers) in HUBS.items()

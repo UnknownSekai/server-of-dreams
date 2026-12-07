@@ -1,10 +1,5 @@
-"""Queries for the friend system: friendships (one row per direction), pending requests
-(from -> to), and blocks (reusing the user_block table)."""
-
 from db.query import ExecutableQuery, SelectQuery
 from models.database import FriendModel, FriendRequestModel, UserBlockModel
-
-# -- friendships ---------------------------------------------------------------
 
 
 def get_friends(user_id: int) -> SelectQuery[FriendModel]:
@@ -54,9 +49,6 @@ def set_friend_favorite(
     )
 
 
-# -- requests ------------------------------------------------------------------
-
-
 def get_received_requests(user_id: int) -> SelectQuery[FriendRequestModel]:
     return SelectQuery(
         FriendRequestModel,
@@ -99,9 +91,6 @@ def remove_request(from_user_id: int, to_user_id: int) -> ExecutableQuery:
         from_user_id,
         to_user_id,
     )
-
-
-# -- blocks (user_block table) -------------------------------------------------
 
 
 def get_blocks(user_id: int) -> SelectQuery[UserBlockModel]:

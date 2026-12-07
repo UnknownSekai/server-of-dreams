@@ -1,15 +1,3 @@
-"""Binds decoded frames to hub handlers, and owns the server's realtime service.
-
-One :class:`RealtimeService` per process: it holds the registry (rooms and
-sessions), the per-hub handlers and the transport. ``sod_router`` is the FastAPI
-side, so an ASGI app can start and stop the service with its own lifespan.
-
-Authentication: the hub connection identifies its user ONLY through the
-``authorization`` header, which carries the same session token the REST API
-issues. An invalid token is refused with UNAUTHENTICATED rather than silently
-treated as a guest, because a guest seat would corrupt the roster.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -64,18 +52,15 @@ class RealtimeService:
             certfile=certfile,
             keyfile=keyfile,
         )
-        # Stats, useful for a /status endpoint and for tests.
         self.frames_in = 0
         self.frames_out = 0
 
-    # -- lifecycle --------------------------------------------------------- #
     async def start(self) -> None:
         await self.server.start()
 
     async def stop(self) -> None:
         await self.server.stop()
 
-    # -- session factory --------------------------------------------------- #
     def make_session(self, hub: str, path: str, send, token: str) -> HubSession:
         """Build a session for a freshly opened hub stream and authenticate it."""
         session = HubSession(hub, path, send)
@@ -94,7 +79,6 @@ class RealtimeService:
         logger.info("hub %s session opened for user %s", hub, user_id)
         return session
 
-    # -- dispatch ---------------------------------------------------------- #
     def dispatch(self, hub: str, method: str, session: HubSession, msg) -> bool:
         """Route one decoded request. Returns True when it was handled."""
         self.frames_in += 1
@@ -120,7 +104,7 @@ class RealtimeService:
         )
         try:
             result = handler.handle(method, session, msg.args)
-        except Exception as exc:  # pragma: no cover - defensive
+        except Exception as exc:  # pragma: no cover
             logger.exception("handler %s.%s failed", hub, method)
             if msg.message_id is not None:
                 session.send_error(msg.message_id, GRPC_INTERNAL, repr(exc))
@@ -129,7 +113,6 @@ class RealtimeService:
         if result is UNHANDLED:
             return False
         if msg.message_id is None:
-            # Fire-and-forget: the client does not expect an answer.
             return True
         if isinstance(result, HubError):
             session.send_error(
@@ -141,9 +124,6 @@ class RealtimeService:
         return True
 
 
-# --------------------------------------------------------------------------- #
-# ASGI integration
-# --------------------------------------------------------------------------- #
 class RealtimeRouter:
     """Starts and stops the realtime service with the ASGI app's lifespan.
 
@@ -182,7 +162,6 @@ def build_service(config, decode_token) -> RealtimeService:
     """
     section = config.get("realtime") or {}
     if not isinstance(section, dict):
-        # A typed settings object (helpers.config.RealtimeSettings).
         section = section.model_dump()
     return RealtimeService(
         host=str(section.get("host", "0.0.0.0")),

@@ -12,7 +12,6 @@ def _camel(name: str) -> str:
     return parts[0] + "".join(p.title() for p in parts[1:])
 
 
-# /api/Profiles/Edit
 @router.post("/api/Profiles/Edit", name="Profile_Edit")
 async def profile_edit(request: Request):
     try:

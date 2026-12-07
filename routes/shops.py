@@ -134,8 +134,6 @@ async def _market_state(conn, user_id: int, now: int):
         roll_over_market(user_id, now, _random_id(), market_reset(now))
     )
     if rolled is not None:
-        # first look since 11:00 or 23:00 JST (or ever): fresh frames, purchases cleared,
-        # and the refresh count zeroed with them
         await conn.execute(replace_market_things(user_id, roll_market()))
         return await conn.fetch(get_market_things(user_id)), 0
 
@@ -145,7 +143,6 @@ async def _market_state(conn, user_id: int, now: int):
 
 
 def _market_result(rows, refresh_times: int) -> MarketResult:
-    # required_jewel_for_refresh is None once the period's ten refreshes are spent
     return MarketResult(
         things=[
             MarketThing(
@@ -164,8 +161,6 @@ async def _buy_market_frame(conn, user_id: int, frame_number: int):
     """Buy one rolled market frame. ``(received, refreshed)``, or raises :class:`_Rejected`."""
     claimed = await conn.fetchrow(purchase_market_thing(user_id, frame_number))
     if claimed is None:
-        # either no such frame, or somebody already bought it -- the UPDATE distinguishes
-        # neither, and both mean the same thing to the client
         raise _Rejected("AlreadyPurchased")
 
     frame = market_frame(claimed.marketFrameThingMasterId)
@@ -191,14 +186,13 @@ async def _buy_market_frame(conn, user_id: int, frame_number: int):
     return received, refresh
 
 
-# /api/Shops/ExchangeMarketThing/{number}
 @router.post(
     "/api/Shops/ExchangeMarketThing/{number}", name="Shops_ExchangeMarketThing"
 )
 async def shops_exchange_market_thing(request: Request, number: int):
     app: YumeApp = request.app
     user_id = current_user_id(request)
-    payload = {}  # no payload -- the frame number is the path segment
+    payload = {}
     if user_id is None:
         return respond([])
 
@@ -213,7 +207,6 @@ async def shops_exchange_market_thing(request: Request, number: int):
     return respond(received, present=present)
 
 
-# /api/Shops/ExchangeMarketThings
 @router.post("/api/Shops/ExchangeMarketThings", name="Shops_ExchangeMarketThings")
 async def shops_exchange_market_things(request: Request):
     app: YumeApp = request.app
@@ -222,14 +215,11 @@ async def shops_exchange_market_things(request: Request):
     if user_id is None:
         return respond([])
 
-    # a bare list of frame numbers, e.g. [8, 9] -- confirmed by capture
     frames = payload if isinstance(payload, list) else []
     received: list = []
     refresh: set = set()
     try:
         async with app.acquire_db() as conn:
-            # one transaction for the whole batch: if the third frame is unaffordable the
-            # first two are rolled back too, rather than half-buying the request
             async with conn.transaction():
                 for number in frames:
                     got, meta = await _buy_market_frame(conn, user_id, int(number))
@@ -242,11 +232,8 @@ async def shops_exchange_market_things(request: Request):
     return respond(received, present=present)
 
 
-# /api/Shops/ExchangeMusic/{mMusicId}
 @router.post("/api/Shops/ExchangeMusic/{mMusicId}", name="Shops_ExchangeMusic")
 async def shops_exchange_music(request: Request, mMusicId: int):
-    # only songs whose unlock condition is a store exchange (10) or a story unlock (11) can
-    # be bought; a story-gated song requires all its story episodes to have been read first
     try:
         async with gs.transaction(request) as s:
             m = gs.master("music_master", mMusicId)
@@ -287,15 +274,11 @@ async def shops_exchange_music(request: Request, mMusicId: int):
         return respond(ReceivedThing())
 
 
-# /api/Shops/ExchangeMusicScore/{mLiveId}
 @router.post("/api/Shops/ExchangeMusicScore/{mLiveId}", name="Shops_ExchangeMusicScore")
 async def shops_exchange_music_score(request: Request, mLiveId: int):
     app: YumeApp = request.app
     user_id = current_user_id(request)
-    payload = {}  # no payload -- the live is the path segment
-    # buys the Olivier chart of the song this live belongs to. Only a chart the user has
-    # already made Purchasable (its level within what they've cleared -- see
-    # helpers/music_unlock) can be bought; the guard lives in release_music_olivier.
+    payload = {}
     music_master_id = live_music_master_id(mLiveId)
     if user_id is None or music_master_id is None:
         return respond(BooleanResult())
@@ -312,7 +295,6 @@ async def shops_exchange_music_score(request: Request, mLiveId: int):
                     )
                 )
                 if released is None:
-                    # not owned, not yet purchasable, or already bought
                     raise _Rejected("InvalidRequest")
 
                 spent = await charge(
@@ -325,8 +307,6 @@ async def shops_exchange_music_score(request: Request, mLiveId: int):
                 if spent is None:
                     raise _Rejected("NotEnoughThing")
 
-                # the 20th Olivier bought opens every owned song's Stella (see
-                # helpers/music_unlock); the whole Music list is rebuilt below either way
                 await apply_unlocks(conn, user_id)
     except _Rejected as rejected:
         return respond(BooleanResult(), faults=[fault(rejected.code)])
@@ -335,7 +315,6 @@ async def shops_exchange_music_score(request: Request, mLiveId: int):
     return respond(BooleanResult(is_success=True), present=present)
 
 
-# /api/Shops/ExchangePermanentMarketThing/{PermanentMarketThingMasterid}?permanentMarketThingMasterId=&quantity=
 @router.post(
     "/api/Shops/ExchangePermanentMarketThing/{PermanentMarketThingMasterid}",
     name="Shops_ExchangePermanentMarketThings",
@@ -348,9 +327,7 @@ async def shops_exchange_permanent_market_things(
 ):
     app: YumeApp = request.app
     user_id = current_user_id(request)
-    payload = {}  # no payload -- the entry is the path segment, the count a query param
-    # the route carries the same master id twice, in the path and the query; they agree in
-    # every capture, and the path segment is authoritative here
+    payload = {}
     master_id = PermanentMarketThingMasterid or permanentMarketThingMasterId
     count = max(1, int(quantity or 1))
     entry = permanent_market_thing(master_id) if master_id is not None else None
@@ -403,7 +380,6 @@ async def shops_exchange_permanent_market_things(
     return respond(received, present=present)
 
 
-# /api/Shops/ExchangeShopThing/{mExchangeShopThingId}/{quantity}
 @router.post(
     "/api/Shops/ExchangeShopThing/{mExchangeShopThingId}/{quantity}",
     name="Shops_ExchangeShopThing",
@@ -413,7 +389,7 @@ async def shops_exchange_shop_thing(
 ):
     app: YumeApp = request.app
     user_id = current_user_id(request)
-    payload = {}  # no payload -- entry and count are both path segments
+    payload = {}
     shop, thing = exchange_shop_thing(mExchangeShopThingId)
     count = max(1, int(quantity or 1))
     if user_id is None or thing is None:
@@ -435,7 +411,6 @@ async def shops_exchange_shop_thing(
     return respond(received, present=present)
 
 
-# /api/Shops/ExchangeShopThings
 @router.post("/api/Shops/ExchangeShopThings", name="Shops_ExchangeShopThings")
 async def shops_exchange_shop_things(request: Request):
     app: YumeApp = request.app
@@ -470,12 +445,11 @@ async def shops_exchange_shop_things(request: Request):
     return respond(received, present=present)
 
 
-# /api/Shops/GetOrRefreshMarket
 @router.post("/api/Shops/GetOrRefreshMarket", name="Shops_GetOrRefreshMarket")
 async def shops_get_or_refresh_market(request: Request):
     app: YumeApp = request.app
     user_id = current_user_id(request)
-    payload = {}  # no payload
+    payload = {}
     if user_id is None:
         return respond(MarketResult())
 
@@ -486,7 +460,6 @@ async def shops_get_or_refresh_market(request: Request):
     return respond(_market_result(rows, refresh_times))
 
 
-# /api/Shops/Purchase
 @router.post("/api/Shops/Purchase", name="Shops_Purchase")
 async def shops_purchase(request: Request):
     app: YumeApp = request.app
@@ -504,7 +477,6 @@ async def shops_purchase(request: Request):
     # NOTE: this grants the pack outright. These are real-money IAPs and the actual store
     # receipt is validated by the KmsGeneralPayment routes, not here -- on a private server
     # there is no receipt to check, so the purchase is simply honoured.
-    #
     # TODO: the pack's give_paid_jewel lands in freeJewel, not the paidJewel column that
     # exists right beside it, because ThingTypes.Jewel maps to free in grant_thing() and
     # add_currency() takes no paid argument. Correcting it means teaching both about paid
@@ -536,7 +508,6 @@ async def shops_purchase(request: Request):
     return respond(received, present=present)
 
 
-# /api/Shops/UpdateLastViewedAt
 @router.post("/api/Shops/UpdateLastViewedAt", name="Shops_UpdateLastViewedAt")
 async def shops_update_last_viewed_at(request: Request):
     app: YumeApp = request.app
@@ -559,12 +530,11 @@ async def shops_update_last_viewed_at(request: Request):
     return respond(BooleanResult(is_success=True), present=present)
 
 
-# /api/Shops/RefreshMarketWithJewel
 @router.post("/api/Shops/RefreshMarketWithJewel", name="Shops_UpdateMarketWithJewel")
 async def shops_update_market_with_jewel(request: Request):
     app: YumeApp = request.app
     user_id = current_user_id(request)
-    payload = {}  # no payload
+    payload = {}
     if user_id is None:
         return respond(MarketResult())
 
@@ -572,9 +542,6 @@ async def shops_update_market_with_jewel(request: Request):
     try:
         async with app.acquire_db() as conn:
             async with conn.transaction():
-                # claim the refresh slot first: it both enforces the per-period ceiling and
-                # tells us which step of the price curve this refresh is. Charging first
-                # would mean pricing off a count that a concurrent refresh could move.
                 claimed = await conn.fetchrow(
                     consume_market_refresh(
                         user_id,
@@ -588,7 +555,6 @@ async def shops_update_market_with_jewel(request: Request):
                     raise _Rejected("RefreshLimitExceeded")
 
                 refresh_times = claimed.refreshTimes
-                # the claim already counted this one, so the price is the step it just took
                 price = refresh_cost(refresh_times - 1)
                 spent = await charge(
                     conn, user_id, int(ThingTypes.Jewel), 0, price or 0
@@ -605,11 +571,10 @@ async def shops_update_market_with_jewel(request: Request):
     return respond(_market_result(rows, refresh_times), present=present)
 
 
-# /api/Shops/ViewPage
 @router.post("/api/Shops/ViewPage", name="Shops_ViewPage")
 async def shops_view_page(request: Request):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     # TODO: unimplemented. Returns ConvertedThingResult[] (exchange_shop_master_id,
     # original_quantity, received_thing), but nothing in master data says what triggers a
     # conversion -- an empty list is the safe stand-in. Blocked on a capture.

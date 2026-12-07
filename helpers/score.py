@@ -1,12 +1,3 @@
-"""Score-block hash verification for Lives/FinishAndValidate.
-
-Reversed from ``*ScoreBlock.GetHash`` + ``*ScoreBlockCache.GetBlocks``: each block's Hash is a running cumulative sum,
-``hash[i] = hash[i-1] + sum(block[i] value fields)``, chained from 0 independently per
-block-type list. A submission whose chain does not reproduce the reported hashes is a
-tampered score and must be rejected.
-"""
-
-# value fields summed into each block type's hash (it's a sum, so order is irrelevant)
 _BASE = ("score", "life", "note_id", "timing_type", "combo")
 _SENSE = ("score", "life", "time_event_second", "sense_id", "combo")
 _STAR_ACT = ("score", "life", "time_event_second", "combo")

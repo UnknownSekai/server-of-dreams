@@ -23,16 +23,10 @@ _PRESERVATION_TABLES = (
     "CREATE TABLE IF NOT EXISTS preservation_course_run ("
     '"userId" bigint PRIMARY KEY REFERENCES accounts("userId") ON DELETE CASCADE, '
     "data jsonb NOT NULL)",
-    # auto-play flag added to the transient active-live row (see db.user.create_active_live);
-    # kept here too so existing databases gain the column without re-running database_setup.
     'ALTER TABLE active_live ADD COLUMN IF NOT EXISTS "isAutoPlay" '
     "boolean NOT NULL DEFAULT false",
 )
 
-# The realtime StreamingHub channel is a second listener (HTTP/2 + gRPC) that the
-# game connects to separately from the REST API. It is built here so both can share
-# one process, but started only when `realtime.auto_start` is set in config.yml --
-# running it standalone with realtime_main.py is also supported.
 realtime_service = build_service(config, decode_jwt)
 _realtime_cfg = config.get("realtime")
 if hasattr(_realtime_cfg, "model_dump"):
@@ -42,13 +36,12 @@ _realtime_cfg = _realtime_cfg or {}
 
 @asynccontextmanager
 async def lifespan(app: "YumeApp"):
-    load_master_data()  # master data JSON -> models (helpers.cache.cache)
+    load_master_data()
     if app.config is not None:
         await app.yume_setup()
-        async with app.acquire_db() as conn:  # live/course progression bookkeeping tables
+        async with app.acquire_db() as conn:
             for _sql in _PRESERVATION_TABLES:
                 await conn.conn.execute(_sql)
-            # link the second idol on any dual-idol cards saved before that was handled
             async with conn.transaction():
                 repaired = await repair_dual_cards(conn)
             if repaired:
@@ -56,10 +49,6 @@ async def lifespan(app: "YumeApp"):
                     f"Linked the second idol on {repaired} dual-idol card(s)",
                     flush=True,
                 )
-            # drop empty live records (clearLamp None_ + achievementRate 0): a real clear always
-            # has a lamp and a scored fail keeps its own rate, so such a row is only an all-miss
-            # fail or an artifact of the earlier over-correction -- removing it lets the song read
-            # "not played" instead of a bogus 0.0%.
             cleared = await conn.conn.execute(
                 'DELETE FROM "live" WHERE "clearLamp" = 0 AND "achievementRate" = 0'
             )
@@ -84,12 +73,9 @@ app.realtime_service = realtime_service
 for _r in routers:
     app.include_router(_r)
 app.include_router(RealtimeRouter(realtime_service).router)
-# prepend the live/lesson/course overrides so they take precedence over the base handlers
 live_modes.install(app)
 
 
-# master-data blob the client fetches from assets-e (redirected here): repacked from
-# the masterdata/*.json tables. 404s (-> redirect falls back) until they're unpacked.
 @app.get("/master-data/production/{path:path}", include_in_schema=False)
 async def _master_data_blob(path: str) -> Response:
     db = master_data_db()

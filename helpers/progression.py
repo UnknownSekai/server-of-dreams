@@ -1,9 +1,3 @@
-"""Lesson/course lifecycles and player-rank / daily-usage accounting.
-
-Unknown limits are not enforced; lesson star points and rank XP per stamina are explicit
-policy constants (``constants.yml``), not a reverse engineering of every modifier.
-"""
-
 import time
 
 from helpers.cache import cache
@@ -169,7 +163,6 @@ async def finish_lesson(s: State, base: int, p, result) -> None:
         rewardReceivedHighScore=max(row["rewardReceivedHighScore"], score),
     )
     await use_daily(s, "dailyLessonTimes")
-    # generous preservation fallback, not an exact formula (constants.yml)
     points = rules()["lesson_star_points"] if cleared else 0
     star = await star_points(s, base, points)
     bases = {base} | {
@@ -236,7 +229,6 @@ async def finish_course(s: State, ident: int, p, result) -> None:
             await s.update("MusicCourse", old, **values)
         else:
             await s.insert("MusicCourse", musicCourseMasterId=course.id_, **values)
-        # master rewards apply once when a new certification grade is attained
         things = []
         for group in cache.music_course_reward_group_master:
             if (

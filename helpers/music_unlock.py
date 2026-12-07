@@ -1,35 +1,3 @@
-"""Stella / Olivier chart unlocks, derived from the user's live clears + live records.
-
-Everything except an actual purchase is *derived* from the user's `live` rows against the
-current live_master data, so a rerate (a chart's difficulty level changing between versions)
-is handled automatically the next time we recompute.
-
-Stella release (music.stellaReleased), driven by the Stella chart's own
-LiveMaster.unlock_condition:
-- LiveUnlockConditionTypes.None_ -> open from the start for any owned song (50 songs).
-- LiveUnlockConditionTypes.ExtraGoodCount -> UnlockConditionMaster spells this one out:
-  "楽曲を解放した上で以下のいずれかの条件を満たす / ・難易度EXTRAでGOOD以下を10個以内でクリア
-  / ・任意の楽曲のOLIVIER譜面を20個解放" -- own the song, then either clear its Extra chart
-  with at most unlock_value (10 everywhere in masterdata) GOOD-or-worse judgements, or have
-  20 Olivier charts released across all songs, which opens every owned song's Stella at once.
-  The GOOD count only exists on the finish that produced it -- the live row keeps a clear
-  lamp, not a judgement breakdown -- so that route is granted by the finish and then kept,
-  which the stickiness below makes safe.
-- Sticky: once released it stays released.
-
-Olivier release (music.olivierReleaseStatus, OlivierReleaseStatuses):
-- Released (purchased) is sticky -- a rerate never revokes it.
-- Nothing else happens while the song's Stella is still locked. Olivier is bought from the
-  notation shop (LiveUnlockConditionTypes.NotationShop) and that shop only ever lists songs
-  the user has already taken past Stella; offering it earlier lets a song be bought and
-  played straight over its Stella chart.
-- Otherwise a song's Olivier is Purchasable iff its CURRENT level is <= the highest Olivier
-  level the user has cleared. So clearing an Olivier at level N makes every Olivier of level
-  <= N purchasable at once (future grants included); a rerate above that level drops back.
-- Otherwise, S-rank (or better) on the song's Stella chart makes its Olivier Challengeable.
-- Otherwise None.
-"""
-
 from typing import Optional
 
 from db.user import get_lives, get_musics, update_music_releases, upsert_music
@@ -43,11 +11,8 @@ from models.enums import (
     OlivierReleaseStatuses,
 )
 
-# Budget for a Stella chart that asks for ExtraGoodCount without naming one; every such row
-# in masterdata carries 10.
 DEFAULT_EXTRA_GOOD_BUDGET = 10
 
-# Olivier charts released before every owned song's Stella opens (UnlockConditionMaster 13).
 OLIVIER_STELLA_THRESHOLD = 20
 
 _BY_ID: dict = {}
@@ -166,7 +131,7 @@ class MusicProgress:
         self, music_master_id: int, is_possession: bool, stored: bool
     ) -> bool:
         if stored:
-            return True  # sticky once released
+            return True
         if is_possession and (
             self.all_stella or _stella_open_by_default(music_master_id)
         ):
@@ -179,15 +144,12 @@ class MusicProgress:
         if stored == int(OlivierReleaseStatuses.Released):
             return int(
                 OlivierReleaseStatuses.Released
-            )  # purchased -> sticky across rerates
+            )
         if not stella_released:
-            return int(OlivierReleaseStatuses.None_)  # never offered ahead of Stella
+            return int(OlivierReleaseStatuses.None_)
         olivier = _chart(music_master_id, MusicDifficulties.Olivier)
         if olivier is None:
             return int(OlivierReleaseStatuses.None_)
-        # Purchasable outranks Challengeable deliberately: once an Olivier clear puts a chart
-        # in the shop it has to be bought there, and the hold-the-Stella-button challenge
-        # that Challengeable offers is withdrawn (see build_live_unit's intro flag).
         if olivier.level <= self.max_cleared_olivier_level:
             return int(OlivierReleaseStatuses.Purchasable)
         if music_master_id in self.stella_s_ranked:
@@ -252,8 +214,6 @@ async def granted_music_state(
     )
 
 
-# The dummy song and hidden entries are excluded; everything else of this type is owned from
-# the start.
 DEFAULT_MUSIC_UNLOCK_TYPE = int(MusicUnlockConditionTypes.Default)
 DUMMY_MUSIC_ID = 9999
 

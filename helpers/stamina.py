@@ -1,11 +1,3 @@
-"""Stamina: currentStamina + maxStaminaRestoredAt (the "full at" time). Effective stamina
-is recomputed from that timestamp, so the value passively recovers 1 per
-``stamina_recovery_seconds`` up to PlayerRankMaster.max_stamina for the player's rank.
-
-Mirrors sekai-api-emulator's boost system: all mutation goes through the atomic
-``adjust_user_stamina_atomic`` query so concurrent requests can't corrupt the count.
-"""
-
 import math
 import time
 from typing import Optional

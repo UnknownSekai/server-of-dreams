@@ -1,20 +1,3 @@
-"""DEPRECATED: crawled the live CDN bundle-by-bundle, which is dead (EOS 410 GONE).
-Use ``scripts.download_all_assets``, which pulls the pre-packaged release zips.
-Kept for reference only.
-
-Download every asset bundle for the game into ``_data/assets/`` (Android + iOS).
-
-    python -m scripts.download_asset_catalogs_deprecated
-    python -m scripts.download_all_assets_deprecated --dry-run # do a check of work first
-    python -m scripts.download_all_assets_deprecated # actually do the download
-
-Each catalog's ``m_InternalIds`` encodes bundles as ``<prefixIndex>#/<name>`` which
-resolve (via ``m_InternalIdPrefixes``) to ``http://<kind>/<platform>/<group>/<name>``.
-The real file lives at ``<asset_url>/<kind>/<platform>/<version>/<group>/<name>`` and
-is saved to ``_data/assets/<kind>/<platform>/<group>/<name>``. Existing files are skipped,
-so re-running resumes. This is the entire game -- expect many GB.
-"""
-
 import argparse
 import json
 import re
@@ -50,7 +33,6 @@ def bundle_rel_paths(catalog_path: Path) -> list:
             if m and int(m.group(1)) < len(prefixes)
             else iid
         )
-        # http://<kind>/<platform>/<group>/<name> -> <group>/<name>
         tail = resolved.split("://", 1)[-1].split("/", 2)
         rel = tail[2] if len(tail) == 3 else resolved
         if rel not in seen:
@@ -67,7 +49,7 @@ def _download(url: str, dest: Path) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": "server-of-dreams"})
     with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
         shutil.copyfileobj(r, f)
-    tmp.replace(dest)  # atomic: a killed download never leaves a "complete" file
+    tmp.replace(dest)
     return "ok"
 
 

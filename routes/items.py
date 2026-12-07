@@ -9,7 +9,6 @@ from models import *
 router = APIRouter(tags=["Items"])
 
 
-# /api/Items/ExchangeCharacterPiece
 @router.post("/api/Items/ExchangeCharacterPiece", name="Items_ExchangeCharacterPiece")
 async def items_exchange_character_piece(request: Request):
     app: YumeApp = request.app
@@ -17,15 +16,13 @@ async def items_exchange_character_piece(request: Request):
     return respond(ReceivedThing())
 
 
-# /api/Items/UseBuffItem?itemMasterId=
 @router.post("/api/Items/UseBuffItem", name="Items_UseBuffItem")
 async def items_use_buff_item(request: Request, itemMasterId: Optional[int] = None):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(BooleanResult())
 
 
-# /api/Items/UseStaminaRecoveryItems
 @router.post("/api/Items/UseStaminaRecoveryItems", name="Items_UseRecoveryStaminaItems")
 async def items_use_recovery_stamina_items(request: Request):
     app: YumeApp = request.app

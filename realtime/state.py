@@ -1,23 +1,3 @@
-"""Realtime hub state: sessions, rooms, seats and the broadcast fan-out.
-
-The distinction that matters here is **seat vs connection**. A captured session
-reconnects to the hub WITHOUT joining again and keeps its place in the room, so a
-member cannot be tied to the socket that occupies it. Hence:
-
-* :class:`RoomMember` is a SEAT: identity plus the last known state, and it outlives
-  the connection. While disconnected its state is kept as a snapshot so a reconnect
-  restores the roster exactly as the other players saw it.
-* :class:`HubSession` is one CONNECTION. It holds the live state the handlers mutate
-  and is bound to at most one seat.
-
-Rules that come from the capture rather than guesswork:
-
-* the creator of a private hall becomes member id **1** and is the host;
-* later joiners get 2, 3, ... and appear to everyone as an ``OnJoin`` broadcast;
-* every state change is echoed to the whole room, INCLUDING the member who caused
-  it -- the client's own UI renders from the broadcast, not from its own call.
-"""
-
 from __future__ import annotations
 
 import itertools
@@ -36,12 +16,6 @@ logger = logging.getLogger("sod.realtime")
 
 MAX_MEMBERS = 4
 
-# How long an empty room survives before it is discarded.
-#
-# Not zero: the capture shows a client reconnecting and finding its seat still there, so
-# tearing a hall down the instant the last socket closes would destroy it on a network
-# blip. Not forever either, or abandoned halls would accumulate and be offered by
-# ``find_public_room`` long after everyone left.
 ROOM_GRACE_SECONDS = 120.0
 
 
@@ -55,9 +29,6 @@ class RoomMember:
         self.user_id = user_id
         self.hash_user_id = hash_user_id
         self.session: Optional["HubSession"] = None
-        # The last state seen while connected, as a MultiLiveUser array. Kept so a
-        # disconnected member still shows up in the roster with the right name, song
-        # and score rather than as a blank row.
         self.snapshot: Optional[list] = None
 
     @property
@@ -99,9 +70,6 @@ class Room:
         self.hall_type = hall_type
         self.is_private = private
         self.host_member_id = 1
-        # The code a friend types to join a private hall. Derived from the hall id so
-        # it is stable for the hall's whole life -- the real server's code is
-        # unrelated to the id, but only stability matters to the client.
         is_team_challenge = (hall_type == 21) or (live_setting_master_id == 21)
         self.key_code = (
             _key_code_for(hall_id, is_team_challenge=is_team_challenge)
@@ -115,7 +83,6 @@ class Room:
         self._go_game_sent: bool = False
         self._lot_music_sent: bool = False
         self._exit_all_sent: bool = False
-        # When the last connection left, or None while someone is still connected.
         self.empty_since: Optional[float] = None
 
     def _find_free_member_id(self) -> int:
@@ -125,7 +92,6 @@ class Room:
                 return mid
         return len(self.members) + 1
 
-    # -- seats ------------------------------------------------------------- #
     def add_member(self, session: "HubSession") -> RoomMember:
         member = RoomMember(
             self._find_free_member_id(), session.user_id, session.hash_user_id
@@ -162,7 +128,6 @@ class Room:
         member = self.members.get(member_id)
         if member is None:
             return None
-        # If another active session already took over this seat, do not remove it
         if (
             session is not None
             and member.session is not None
@@ -193,7 +158,6 @@ class Room:
                 return member
         return None
 
-    # -- roster ------------------------------------------------------------ #
     @property
     def has_connections(self) -> bool:
         return any(m.connected for m in self.members.values())
@@ -242,11 +206,9 @@ class HubSession:
         self.hash_user_id: str = ""
         self.leader_character: Optional[list] = None
         self.user_name_plate_color_id: int = 0
-        # Seat
         self.hall_id: Optional[str] = None
         self.member_id: Optional[int] = None
         self.member: Optional[RoomMember] = None
-        # Per-member in-game state (mirrors MultiLiveUser keys 2..13)
         self.is_random_music = False
         self.selected_music_id = 0
         self.status = D.MultiLiveUserStatus.Joined
@@ -258,7 +220,6 @@ class HubSession:
         self.is_ready_decide_member = False
         self.closed = False
 
-    # -- wire -------------------------------------------------------------- #
     def to_user(self, member_id: Optional[int] = None) -> list:
         """This connection as a ``MultiLiveUser`` array for the roster."""
         return D.multi_live_user(
@@ -349,19 +310,11 @@ class HubRegistry:
     def __init__(self) -> None:
         self.rooms: dict[str, Room] = {}
         self.sessions: set[HubSession] = set()
-        # userId -> hashUserId, so roster entries can be matched to accounts.
         self.hash_by_user: dict[int, str] = {}
-        # userId -> pending multi-live invitations, newest last. Kept in the registry
-        # because an invitation outlives the connection that created it: it is delivered
-        # on the invitee's NEXT connection, which is exactly how the capture shows
-        # invitations being collected on join.
         self.invitations: dict[int, list[list]] = {}
 
-    # -- invitations ------------------------------------------------------- #
     def add_invitation(self, user_id: int, invitation: list) -> None:
         pending = self.invitations.setdefault(user_id, [])
-        # One live invitation per hall: re-inviting the same hall should refresh, not
-        # pile up duplicates the client would render as several identical rows.
         hall_id = invitation[9] if len(invitation) > 9 else None
         pending[:] = [i for i in pending if len(i) <= 9 or i[9] != hall_id]
         pending.append(invitation)
@@ -380,16 +333,8 @@ class HubRegistry:
             if s.user_id == user_id and (hub is None or s.hub == hub)
         ]
 
-    # -- connections ------------------------------------------------------- #
     def register(self, session: HubSession) -> None:
         self.sessions.add(session)
-        # A client that reconnects keeps the seat it already held. The capture shows
-        # this: a new hub connection issues room-scoped calls without joining again.
-        #
-        # Only the multi-live hub owns seats. An ICircleHub or ICommonHub connection
-        # for the same account must NOT take over the seat: doing so would leave the
-        # room bound to a connection that has nothing to do with it, and closing that
-        # unrelated connection would then tear the room down.
         if session.hub != "IMultiLiveHub":
             return
         for room in self.rooms.values():
@@ -412,9 +357,6 @@ class HubRegistry:
         if room is None:
             return
         member_id = session.member_id or -1
-        # If the game is actively in progress, unbind the session so a quick reconnect
-        # can restore the seat mid-game. If not in game (lobby, result screen, etc.),
-        # the member has left the room and is removed permanently.
         if room.game_started:
             member = room.unbind(session)
         else:
@@ -433,7 +375,6 @@ class HubRegistry:
         """Every connected ``ICircleHub`` session, for chat fan-out."""
         return [s for s in self.sessions if s.hub == "ICircleHub"]
 
-    # -- rooms ------------------------------------------------------------- #
     def create_room(
         self, live_setting_master_id: int, hall_type: int, *, private: bool = True
     ) -> Room:

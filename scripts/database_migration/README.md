@@ -1,28 +1,15 @@
-# Database Migrations
+# Database migrations
 
-Each database change is versioned, for easier development.
+```bash
+python -m scripts.database_setup
+python -m scripts.database_migration.migrate
+```
 
-When you make a database change that modifies an existing table, make a migration
-script for it, and add the version numbers. Not required for new tables (those are
-handled by `scripts/database_setup.py`).
+`database_setup` creates tables and the version row; `migrate` applies every migration after the stored version.
 
-The main migration script loads an existing database, reads its version number, and
-applies the necessary migration scripts in order.
+## Adding one
+Only for changes to existing tables (new tables come from `scripts/database_setup.py`).
 
-### Initial setup
-
-In the root directory, run `python -m scripts.database_setup` once to create the
-tables and seed the version row.
-
-### Running migrations
-
-In the root directory, run `python -m scripts.database_migration.migrate`.
-
-### Adding a migration
-
-1. Create `migrate_<N>_to_<M>.py` in this folder with a
-   `def run(db: PostgresqlDatabase) -> int:` that performs the change and returns
-   the new version number.
-2. Import it in `migrate.py` and register it in the `migrations` dict, keyed by the
-   version it upgrades *from*.
-3. Bump `version` in `scripts/database_setup.py` if an existing table changed.
+1. `migrate_<N>_to_<M>.py` with `def run(db: PostgresqlDatabase) -> int` returning the new version
+2. Register it in `migrate.py`'s `migrations`, keyed by `<N>`
+3. Bump `version` in `scripts/database_setup.py`

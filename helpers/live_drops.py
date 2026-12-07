@@ -1,18 +1,3 @@
-"""Live-drop resolution and granting.
-
-A live's rewards come from a chain of masterdata:
-    LiveSettingMaster.live_drop_frame_group_master_id
-        -> LiveDropFrameGroupMaster.drop_frames  (the drop "frames" / slots)
-            -> LiveDropFrameMaster.rewards        (the things that frame drops)
-
-Each frame is gated by a FrameLotCondition (unconditional, or thresholds on stamina spent /
-score / star-acts / achievement rate) and by its availability window. Every frame that is
-currently available and whose condition is met drops its rewards. ``grant_frames`` collects
-the rewards of one or many frames, consolidates identical resources, and batch-grants them
-(see ``grant_things_consolidated``), returning the per-reward ``LiveDropThing`` list for the
-result screen.
-"""
-
 from datetime import datetime, timezone
 
 from helpers.cache import cache

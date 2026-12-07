@@ -138,8 +138,6 @@ async def _award_prize(conn, user_id: int, gacha, thing) -> list:
         converted = await grant_things_consolidated(
             conn, user_id, dupe_conversion(gacha, thing)
         )
-        # every converted entry points back at what it replaced, so the client can show the
-        # card that was rolled rather than a bare pile of items
         for received in converted:
             received.original_type = thing_type
             received.original_id = thing.thing_id
@@ -169,21 +167,19 @@ def _gacha_selection(gacha_master_id: int):
     )
 
 
-# /api/Gachas/DecideReRollGacha?gachaDetailMasterId=
 @router.post("/api/Gachas/DecideReRollGacha", name="Gachas_DecideReRollGacha")
 async def gachas_decide_re_roll_gacha(
     request: Request, gachaDetailMasterId: Optional[int] = None
 ):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(BooleanResult())
 
 
-# /api/Gachas
 @router.get("/api/Gachas", name="Gachas_GetAvailableGachas")
 async def gachas_get_available_gachas(request: Request):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     # TODO: roll_left is always the full limit -- the "gacha" table stores one rollCount per
     # gacha, with no per-detail column and nothing tracking the daily reset, so spent rolls
     # cannot be attributed to a detail yet. Needs a schema change (see roll_limits()).
@@ -201,13 +197,12 @@ async def gachas_get_available_gachas(request: Request):
     return respond(out)
 
 
-# /api/Gachas/CharacterLineup/{gachaMasterId}
 @router.get(
     "/api/Gachas/CharacterLineup/{gachaMasterId}", name="Gachas_GetCharacterGachaLineup"
 )
 async def gachas_get_character_gacha_lineup(request: Request, gachaMasterId: int):
     app: YumeApp = request.app
-    payload = {}  # no payload -- the gacha is the path segment
+    payload = {}
     computed = lineup(gachaMasterId)
     if computed is None:
         return respond(CharacterLineupResult())
@@ -222,17 +217,14 @@ async def gachas_get_character_gacha_lineup(request: Request, gachaMasterId: int
     )
 
 
-# /api/Gachas/GetGachaHistories?cardType=
 @router.post("/api/Gachas/GetGachaHistories", name="Gachas_GetGachaHistories")
 async def gachas_get_gacha_histories(request: Request, cardType: Optional[int] = None):
     app: YumeApp = request.app
     user_id = current_user_id(request)
-    payload = {}  # no payload -- cardType is the query string
+    payload = {}
     if user_id is None:
         return respond([])
 
-    # one entry per prize pulled, newest first. A capture of a 10-pull returns exactly the
-    # ten Poster master ids that roll awarded, all sharing that roll's timestamp.
     async with app.acquire_db() as conn:
         rows = await conn.fetch(
             get_gacha_historys(user_id, cardType or int(GachaCardTypes.Character))
@@ -242,13 +234,12 @@ async def gachas_get_gacha_histories(request: Request, cardType: Optional[int] =
     )
 
 
-# /api/Gachas/PosterLineup/{gachaMasterId}
 @router.get(
     "/api/Gachas/PosterLineup/{gachaMasterId}", name="Gachas_GetPosterGachaLineup"
 )
 async def gachas_get_poster_gacha_lineup(request: Request, gachaMasterId: int):
     app: YumeApp = request.app
-    payload = {}  # no payload -- the gacha is the path segment
+    payload = {}
     computed = lineup(gachaMasterId)
     if computed is None:
         return respond(PosterLineupResult())
@@ -263,24 +254,22 @@ async def gachas_get_poster_gacha_lineup(request: Request, gachaMasterId: int):
     )
 
 
-# /api/Gachas/GetReRollGachaResults?gachaDetailMasterId=
 @router.post("/api/Gachas/GetReRollGachaResults", name="Gachas_GetReRollGachaResults")
 async def gachas_get_re_roll_gacha_results(
     request: Request, gachaDetailMasterId: Optional[int] = None
 ):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(GachaRollResult())
 
 
-# /api/Gachas/{gachaMasterId}/SelectedThings
 @router.get(
     "/api/Gachas/{gachaMasterId}/SelectedThings", name="Gachas_GetSelectedThings"
 )
 async def gachas_get_selected_things(request: Request, gachaMasterId: int):
     app: YumeApp = request.app
     user_id = current_user_id(request)
-    payload = {}  # no payload -- the gacha is the path segment
+    payload = {}
     if user_id is None:
         return respond(GachaSelectedThingsResult())
 
@@ -297,22 +286,20 @@ async def gachas_get_selected_things(request: Request, gachaMasterId: int):
     return respond(GachaSelectedThingsResult(selected_gacha_thing_ids=chosen))
 
 
-# /api/Gachas/ReRollGacha?gachaDetailMasterId=
 @router.post("/api/Gachas/ReRollGacha", name="Gachas_ReRollGacha")
 async def gachas_re_roll_gacha(
     request: Request, gachaDetailMasterId: Optional[int] = None
 ):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(GachaRollResult())
 
 
-# /api/Gachas/Roll/{gachaDetailMasterId}
 @router.post("/api/Gachas/Roll/{gachaDetailMasterId}", name="Gachas_RollGacha")
 async def gachas_roll_gacha(request: Request, gachaDetailMasterId: int):
     app: YumeApp = request.app
     user_id = current_user_id(request)
-    payload = {}  # no payload -- the detail is the path segment
+    payload = {}
     gacha, detail = detail_of(gachaDetailMasterId)
     if user_id is None or gacha is None:
         return respond(GachaRollResult())
@@ -334,7 +321,6 @@ async def gachas_roll_gacha(request: Request, gachaDetailMasterId: int):
         results: list[GachaThingResult] = []
         for thing in prizes:
             received = await _award_prize(conn, user_id, gacha, thing)
-            # a Rare4 character prize also pays out a pile of its own ActorPiece
             extra = await grant_things_consolidated(
                 conn, user_id, piece_bonus(gacha, thing)
             )
@@ -372,10 +358,6 @@ async def gachas_roll_gacha(request: Request, gachaDetailMasterId: int):
                 )
             )
 
-    # what the roll paid out, plus what it charged -- the spent balance is a change in its
-    # own right and has to show up even when nothing granted happens to share its type.
-    # Read the types off the awarded things, not the prize things: a converted dupe writes
-    # items, not the character/poster it was rolled from.
     refresh: set = set(spent)
     refresh |= {present_type(int(r.type)) for r in bonus + detail_bonus}
     refresh |= {
@@ -388,7 +370,6 @@ async def gachas_roll_gacha(request: Request, gachaDetailMasterId: int):
 
     return respond(
         GachaRollResult(
-            # echoes the DETAIL id back, not the gacha's -- confirmed by two captures
             m_gacha_master_id=gachaDetailMasterId,
             received_things=results,
             received_bonus_things=bonus,
@@ -401,7 +382,6 @@ async def gachas_roll_gacha(request: Request, gachaDetailMasterId: int):
     )
 
 
-# /api/Gachas/{gachaMasterId}/SetSelectedThings
 @router.post(
     "/api/Gachas/{gachaMasterId}/SetSelectedThings", name="Gachas_SetSelectedThings"
 )
@@ -414,11 +394,8 @@ async def gachas_set_selected_things(request: Request, gachaMasterId: int):
 
     selection = _gacha_selection(gachaMasterId)
     if selection is None:
-        return respond(GachaSelectedThingsResult())  # gacha has no selection step
+        return respond(GachaSelectedThingsResult())
     allowed, min_select, max_select = selection
-    # keep the client's order, drop duplicates and anything this gacha does not offer as
-    # selectable -- the stored selection decides real pickup odds, so it is validated here
-    # rather than trusted
     chosen = [i for i in dict.fromkeys(payload.gacha_thing_ids or []) if i in allowed]
     if not min_select <= len(chosen) <= max_select:
         return respond(GachaSelectedThingsResult())

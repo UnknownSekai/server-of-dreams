@@ -52,7 +52,6 @@ _MUSIC_MASTER: dict = {}
 
 
 def _music_of(live_master_id: int):
-    # LiveMaster -> its MusicMaster
     if not _LIVE_MASTER:
         _LIVE_MASTER.update({m.id_: m for m in cache.live_master})
         _MUSIC_MASTER.update({m.id_: m for m in cache.music_master})
@@ -66,13 +65,11 @@ def _is_long_version(live_master_id: int) -> bool:
 
 
 def _stamina_cost(live_master_id: int, ratio: int) -> int:
-    # MusicMaster.stamina_consumption, scaled by the play's ratio
     music = _music_of(live_master_id)
     base = music.stamina_consumption if music is not None else 0
     return base * max(1, int(ratio))
 
 
-# /api/Lives/CalculateLessonTimingEvents
 @router.post(
     "/api/Lives/CalculateLessonTimingEvents", name="Lives_CalculateLessonTimingEvents"
 )
@@ -82,7 +79,6 @@ async def lives_calculate_lesson_timing_events(request: Request):
     return respond(LiveTimeEvent())
 
 
-# /api/Lives/CalculateTimingEvents
 @router.post("/api/Lives/CalculateTimingEvents", name="Lives_CalculateTimeEvents")
 async def lives_calculate_time_events(request: Request):
     app: YumeApp = request.app
@@ -96,12 +92,11 @@ async def lives_calculate_time_events(request: Request):
                 user_id,
                 payload.party_id,
                 payload.music_master_id,
-                payload.sense_notation_master_id,  # None -> normal (duration-based)
+                payload.sense_notation_master_id,
             )
     return respond(lte)
 
 
-# /api/Lives/Music/EditBookmark
 @router.post("/api/Lives/Music/EditBookmark", name="Lives_EditBookmark")
 async def lives_edit_bookmark(request: Request):
     app: YumeApp = request.app
@@ -111,14 +106,9 @@ async def lives_edit_bookmark(request: Request):
         return respond(BooleanResult())
     music_id = payload.music_master_id
     flag = int(payload.bookmark_flag)
-    # the flag is a 3-bit mask (Bookmark1/2/4); the enum admits arbitrary ints, so reject
-    # anything outside those bits and any unknown song.
     if flag < 0 or flag & ~7 or not any(m.id_ == music_id for m in cache.music_master):
         return respond(BooleanResult())
     async with app.acquire_db() as conn, conn.transaction():
-        # music_bookmark has no unique (userId, musicMasterId) key, so serialize this
-        # account/song pair to stop repeated taps leaving duplicate rows. Replace the row
-        # outright: flag 0 just clears it.
         await conn.conn.execute(
             "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
             f"music-bookmark:{user_id}:{music_id}",
@@ -139,7 +129,7 @@ async def lives_edit_bookmark(request: Request):
                     user_id, {"musicMasterId": music_id, "musicBookmarkFlag": flag}
                 )
             )
-    if not existed and not flag:  # nothing was there and nothing to set
+    if not existed and not flag:
         return respond(BooleanResult(is_success=True))
     return respond(
         BooleanResult(is_success=True),
@@ -154,7 +144,6 @@ async def lives_edit_bookmark(request: Request):
     )
 
 
-# /api/Lives/FinishAndValidate
 @router.post("/api/Lives/FinishAndValidate", name="Lives_FinishAndValidate")
 async def lives_finish_and_validate(request: Request):
     app: YumeApp = request.app
@@ -163,13 +152,10 @@ async def lives_finish_and_validate(request: Request):
     if payload is None:
         return respond(FinishLiveResult())
     if not verify_score_blocks(payload):
-        # score-block hash chain does not reproduce -> tampered score, reject
         return respond(FinishLiveResult(), faults=[fault("InvalidScoreBlockHash")])
     if user_id is None:
         return respond(FinishLiveResult())
 
-    # the client reports score=0 / max_combo=0 / is_cleared=false / judges=null and leaves the
-    # rest to us, so lamp + rate + score all come out of the (hash-verified) score blocks
     score, is_cleared = play_totals(payload)
     new_lamp = clear_lamp(is_cleared, payload.base_score_blocks)
     this_rate = achievement_rate(payload.base_score_blocks)
@@ -185,32 +171,22 @@ async def lives_finish_and_validate(request: Request):
             existing.clearLamp if existing is not None else int(ClearLamps.None_)
         )
         prev_rate = existing.achievementRate if existing is not None else 0.0
-        # A finish records two separable things. The *score* -- achievement rate + grade -- is
-        # kept on any manual play, a failed one (life hit 0) included; the game still shows it.
-        # The *rating* -- the chart/player live rate, the clear lamp and SpRate -- is only earned
-        # by a clear, so a fail shows "算出されません" for those. An auto-play run banks neither
-        # (it would otherwise hand out a free 101% All Perfect); both still count as a play and
-        # still drop rewards.
         auto_play = bool(active.isAutoPlay) if active is not None else False
-        score_counts = not auto_play  # achievement rate + grade (kept even on a fail)
-        rating_counts = is_cleared and not auto_play  # live rate, clear lamp, SpRate
+        score_counts = not auto_play
+        rating_counts = is_cleared and not auto_play
         is_high_score = score_counts and this_rate > prev_rate
 
         best_lamp = max(before_lamp, new_lamp) if rating_counts else before_lamp
         best_rate = max(prev_rate, this_rate) if score_counts else prev_rate
         best_grade = rate_grade(best_rate)
-        # the rate this run feeds into live-rate math: the real figure on a counted clear,
-        # otherwise the prior best (so a fail / auto play moves no rating).
         effective_rate = this_rate if rating_counts else prev_rate
         times = (existing.timesCompleted if existing is not None else 0) + 1
-        # the chart's live rate (the rating) only moves on a clear; a fail keeps the prior value
         notation_rate = (
             (chart_live_rate(live_master_id, best_rate) or 0.0)
             if rating_counts
             else (existing.notationRate if existing is not None else 0.0)
         )
 
-        # the owned Live row's fields that this finish doesn't change carry over (or default)
         live_id = existing.id if existing is not None else 0
         live_status = (
             existing.status if existing is not None else int(LiveReleaseStatus.None_)
@@ -228,8 +204,6 @@ async def lives_finish_and_validate(request: Request):
                 )
             )
         elif live_master_id and score_counts:
-            # a manual play (clear or fail) mints the record so its achievement rate is kept;
-            # an auto play banks nothing, so it leaves no row behind.
             id_row = await conn.fetchrow(next_live_id())
             live_id = id_row.value if id_row is not None else live_master_id
             await conn.execute(
@@ -248,10 +222,8 @@ async def lives_finish_and_validate(request: Request):
                 )
             )
 
-        await conn.execute(delete_active_lives(user_id))  # consume the session
+        await conn.execute(delete_active_lives(user_id))
 
-        # the updated owned Live row goes in present so the client's records reflect it (only
-        # when a row was actually written -- an existing record, or a counted clear)
         present: list = []
         if live_master_id and (existing is not None or score_counts):
             present.append(
@@ -271,10 +243,7 @@ async def lives_finish_and_validate(request: Request):
                 )
             )
 
-        # Only Extra/Stella/Olivier clears can change release state -- skip everything else.
-        # When they can, re-derive every owned song, then push all changes in one UPDATE.
         if affects_unlocks(live_master_id):
-            # the Extra GOOD budget can only be judged here, off this play's own blocks
             changed = await apply_unlocks(
                 conn,
                 user_id,
@@ -286,8 +255,6 @@ async def lives_finish_and_validate(request: Request):
             )
             present += [data_object("Music", music) for music in changed]
 
-        # live drops: resolve the setting's drop frames whose lot condition this play met,
-        # then consolidate + batch-grant their rewards. Long-version songs never drop.
         live_drops: list[LiveDropThing] = []
         if not _is_long_version(live_master_id):
             setting_id = active.liveSettingMasterId if active is not None else 0
@@ -300,15 +267,10 @@ async def lives_finish_and_validate(request: Request):
             )
             live_drops = await grant_frames(conn, user_id, frames)
 
-        # live rate: this chart's (past-best, this-time) + the top-30 total before/after this
-        # play. The profile's playerRate IS that top-30 total, so keep it in sync when it moves.
-        # (0.0, 0.0) for charts with no live rate (Olivier / long-version) -- not null
         lr_best, lr_this = chart_live_rate_result(
             live_master_id, effective_rate, prev_rate
         )
         live_rate_result = RateUpdateResult(best_ever=lr_best, this_time=lr_this)
-        # the player rate is the top-30 of the stored per-chart live rates (notationRate), which
-        # only a clear moves -- so a fail keeps its contribution unchanged (rating not given).
         total_before = total_of_live_rates(r.notationRate for r in lives)
         after_notations = [
             r.notationRate for r in lives if r.liveMasterId != live_master_id
@@ -319,8 +281,6 @@ async def lives_finish_and_validate(request: Request):
         if total_after != total_before:
             await conn.execute(update_player_rate(user_id, total_after))
 
-        # Olivier (difficulty 5) clears award star-badge points (SpRate) instead of a live
-        # rate: keep the chart's best points and report the before/after per-chart + total.
         sp_rate_update_result = None
         this_points = (
             olivier_sp_rate_points(
@@ -375,7 +335,6 @@ async def lives_finish_and_validate(request: Request):
                 )
             )
 
-    # refresh what this finish changed for the client: drop rewards + the player rating
     refresh: set = set()
     if live_drops:
         refresh |= {present_type(int(d.received_thing.type)) for d in live_drops}
@@ -385,10 +344,6 @@ async def lives_finish_and_validate(request: Request):
     if refresh:
         present += await build_present(app, user_id, *sorted(refresh))
 
-    # the result panel mirrors the save: a manual run reports its own achievement rate + grade
-    # (a fail included), an auto play reports the prior best (no fresh All Perfect), and only a
-    # clear shows a clear lamp. The live rate / SpRate are untouched by a fail, so the client
-    # renders "算出されません" for the rating while still showing the achievement rate.
     result_lamp = new_lamp if score_counts else before_lamp
     display_rate = this_rate if score_counts else prev_rate
     result = FinishLiveResult(
@@ -400,7 +355,7 @@ async def lives_finish_and_validate(request: Request):
         rate_result=RateResult(
             achievement_rate_result=RateUpdateResult(
                 best_ever=round(prev_rate, 4),
-                this_time=round(display_rate, 4),  # best_ever = past best only
+                this_time=round(display_rate, 4),
             ),
             live_rate_result=live_rate_result,
             total_rate_before=total_before,
@@ -417,8 +372,6 @@ async def lives_finish_and_validate(request: Request):
             stamina_before=user.currentStamina,
         ),
         live_drop_things=live_drops,
-        # These must be empty lists, not null -- the result panel iterates them and a null
-        # list NREs the client. Empty for now; TODO implement each:
         league_rewards=[],  # TODO: league-mode finish rewards
         audition_rewards=[],  # TODO: audition finish rewards
         story_event_rewards=[],  # TODO: story-event finish rewards
@@ -427,7 +380,6 @@ async def lives_finish_and_validate(request: Request):
     return respond(result, present=present)
 
 
-# /api/Lives/FinishAnotherNotationLive
 @router.post(
     "/api/Lives/FinishAnotherNotationLive", name="Lives_FinishAnotherNotationLive"
 )
@@ -437,77 +389,69 @@ async def lives_finish_another_notation_live(request: Request):
     return respond(FinishLiveResult())
 
 
-# /api/Lives/GetCourseCircleRanking/{mMusicCourseId}
 @router.post(
     "/api/Lives/GetCourseCircleRanking/{mMusicCourseId}",
     name="Lives_GetCourseCircleRanking",
 )
 async def lives_get_course_circle_ranking(request: Request, mMusicCourseId: int):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond([])
 
 
-# /api/Lives/GetCourseFriendRanking/{mMusicCourseId}
 @router.post(
     "/api/Lives/GetCourseFriendRanking/{mMusicCourseId}",
     name="Lives_GetCourseFriendRanking",
 )
 async def lives_get_course_friend_ranking(request: Request, mMusicCourseId: int):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond([])
 
 
-# /api/Lives/GetCourseNearRanking/{mMusicCourseId}
 @router.post(
     "/api/Lives/GetCourseNearRanking/{mMusicCourseId}",
     name="Lives_GetCourseNearRanking",
 )
 async def lives_get_course_near_ranking(request: Request, mMusicCourseId: int):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond([])
 
 
-# /api/Lives/GetCourseTopRanking/{mMusicCourseId}
 @router.post(
     "/api/Lives/GetCourseTopRanking/{mMusicCourseId}", name="Lives_GetCourseTopRanking"
 )
 async def lives_get_course_top_ranking(request: Request, mMusicCourseId: int):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond([])
 
 
-# /api/Lives/GetMultiLiveInformation/{multiLiveId}
 @router.get(
     "/api/Lives/GetMultiLiveInformation/{multiLiveId}",
     name="Lives_GetMultiLiveInformation",
 )
 async def lives_get_multi_live_information(request: Request, multiLiveId: int):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(MultiLiveInformation())
 
 
-# /api/Lives/MatchingGhostLive
 @router.post("/api/Lives/MatchingGhostLive", name="Lives_MatchingGhostLive")
 async def lives_matching_ghost_live(request: Request):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(MatchingGhostLiveResult())
 
 
-# /api/Lives/ReadConcertTips?mConcertId=
 @router.post("/api/Lives/ReadConcertTips", name="Lives_ReadConcertTips")
 async def lives_read_concert_tips(request: Request, mConcertId: Optional[int] = None):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(BooleanResult())
 
 
-# /api/Lives/ReceiveTeamChallengeRewards?uMultiLiveId=
 @router.post(
     "/api/Lives/ReceiveTeamChallengeRewards", name="Lives_ReceiveTeamChallengeRewards"
 )
@@ -515,11 +459,10 @@ async def lives_receive_team_challenge_rewards(
     request: Request, uMultiLiveId: Optional[int] = None
 ):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond([])
 
 
-# /api/Lives/Retire
 @router.post("/api/Lives/Retire", name="Lives_Retire")
 async def lives_retire(request: Request):
     app: YumeApp = request.app
@@ -530,7 +473,6 @@ async def lives_retire(request: Request):
     return respond(BooleanResult(is_success=True))
 
 
-# /api/Lives/SelectMusicCourseRandomMusic
 @router.post(
     "/api/Lives/SelectMusicCourseRandomMusic", name="Lives_SelectMusicCourseRandomMusic"
 )
@@ -540,7 +482,6 @@ async def lives_select_music_course_random_music(request: Request):
     return respond(MusicCourseRandomSelectResult())
 
 
-# /api/Lives/Start
 @router.post("/api/Lives/Start", name="Lives_Start")
 async def lives_start(request: Request):
     app: YumeApp = request.app
@@ -552,7 +493,6 @@ async def lives_start(request: Request):
         async with app.acquire_db() as conn:
             user = await conn.fetchrow(get_users(user_id))
             stamina_spent = False
-            # long-version songs never consume stamina
             if (
                 user is not None
                 and payload.use_stamina
@@ -567,8 +507,8 @@ async def lives_start(request: Request):
                     stamina_spent = True
                     user = await conn.fetchrow(
                         get_users(user_id)
-                    )  # reflect spent stamina
-            await conn.execute(delete_active_lives(user_id))  # one active live per user
+                    )
+            await conn.execute(delete_active_lives(user_id))
             unit, live_id = await build_live_unit(
                 conn, user_id, payload.party_id, payload.live_master_id
             )
@@ -587,47 +527,34 @@ async def lives_start(request: Request):
     return respond(unit, present=present)
 
 
-# /api/Lives/StartBonusLive
 @router.post("/api/Lives/StartBonusLive", name="Lives_StartBonusLive")
 async def lives_start_bonus_live(request: Request):
     app: YumeApp = request.app
     payload = await read_request(request, StartLivePayload)
-    # scripted: time_events = build_live_time_event(conn, user_id, party_id,
-    #   music_master_id, bonus_live_stage_master.sense_notation_master_id)
     return respond(LiveUnit())
 
 
-# /api/Lives/StartConcert
 @router.post("/api/Lives/StartConcert", name="Lives_StartConcert")
 async def lives_start_concert(request: Request):
     app: YumeApp = request.app
     payload = await read_request(request, StartLivePayload)
-    # scripted: time_events = build_live_time_event(conn, user_id, party_id,
-    #   music_master_id, concert_stage_master.sense_notation_master_id)
     return respond(LiveUnit())
 
 
-# /api/Lives/StartGhostLive
 @router.post("/api/Lives/StartGhostLive", name="Lives_StartGhostLive")
 async def lives_start_ghost_live(request: Request):
     app: YumeApp = request.app
     payload = await read_request(request, StartLivePayload)
-    # scripted: time_events = build_live_time_event(conn, user_id, party_id,
-    #   music_master_id, ghost_live_master.sense_notation_master_id)
     return respond(LiveUnit())
 
 
-# /api/Lives/StartLesson
 @router.post("/api/Lives/StartLesson", name="Lives_StartLesson")
 async def lives_start_lesson(request: Request):
     app: YumeApp = request.app
     payload = await read_request(request, StartLessonPayload)
-    # scripted: time_events = build_live_time_event(conn, user_id, party_id,
-    #   music_master_id, sense_notation_master_id)  # lesson sense-notation source TBD
     return respond(LiveUnit())
 
 
-# /api/Lives/StartMultiLive
 @router.post("/api/Lives/StartMultiLive", name="Lives_StartMultiLive")
 async def lives_start_multi_live(request: Request):
     app: YumeApp = request.app
@@ -658,8 +585,6 @@ async def lives_start_multi_live(request: Request):
                 parties = await conn.fetch(get_partys(user_id))
                 party_id = parties[0].id if parties else 1
 
-            # Determine the liveSettingMasterId from the active room if available,
-            # falling back to the standard multi-live hall (11: Sirius)
             live_setting_master_id = 11
             rt = getattr(app, "realtime_service", None)
             if rt is not None and getattr(rt, "registry", None) is not None:
@@ -691,61 +616,45 @@ async def lives_start_multi_live(request: Request):
     return respond(unit, present=present)
 
 
-# /api/Lives/StartMultiRoomLive
 @router.post("/api/Lives/StartMultiRoomLive", name="Lives_StartMultiRoomLive")
 async def lives_start_multi_room_live(request: Request):
     app: YumeApp = request.app
     payload = await read_request(request, StartMultiRoomLivePayload)
-    # scripted: time_events = build_live_time_event(conn, user_id, party_id,
-    #   music_master_id, league_master.sense_notation_master_id)  # league/multi source TBD
     return respond(LiveUnit())
 
 
-# /api/Lives/StartMusicCourseLive
 @router.post("/api/Lives/StartMusicCourseLive", name="Lives_StartMusicCourse")
 async def lives_start_music_course(request: Request):
     app: YumeApp = request.app
     payload = await read_request(request, StartLivePayload)
-    # scripted: time_events = build_live_time_event(conn, user_id, party_id,
-    #   music_master_id, sense_notation_master_id)  # music-course sense-notation source TBD
     return respond(LiveUnit())
 
 
-# /api/Lives/StartTournament
 @router.post("/api/Lives/StartTournament", name="Lives_StartTournament")
 async def lives_start_tournament(request: Request):
     app: YumeApp = request.app
     payload = await read_request(request, StartTournamentPayload)
-    # scripted: time_events = build_live_time_event(conn, user_id, party_id,
-    #   music_master_id, league_master.sense_notation_master_id)  # tournament source TBD
     return respond(LiveUnit())
 
 
-# /api/Lives/StartTrialPartyEventStage
 @router.post(
     "/api/Lives/StartTrialPartyEventStage", name="Lives_StartTrialPartyEventStage"
 )
 async def lives_start_trial_party_event_stage(request: Request):
     app: YumeApp = request.app
     payload = await read_request(request, StartLivePayload)
-    # scripted: time_events = build_live_time_event(conn, user_id, party_id,
-    #   music_master_id, trial_party_event_stage_master.sense_notation_master_id)
     return respond(LiveUnit())
 
 
-# /api/Lives/StartTripleCastLive
 @router.post("/api/Lives/StartTripleCastLive", name="Lives_StartTripleCastLive")
 async def lives_start_triple_cast_live(request: Request):
     app: YumeApp = request.app
     payload = await read_request(request, StartTripleCastLivePayload)
-    # scripted: one build_live_time_event per unit, from
-    #   triple_cast_master.sense_notation_master_id{1,2,3}
     return respond(StartTripleCastLiveResult())
 
 
-# /api/Lives/UpdateClearLamps/{multiLiveId}
 @router.post("/api/Lives/UpdateClearLamps/{multiLiveId}", name="Lives_UpdateClearLamp")
 async def lives_update_clear_lamp(request: Request, multiLiveId: int):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(UpdateClearLampResult())

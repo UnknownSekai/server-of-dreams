@@ -1,12 +1,3 @@
-"""End-to-end test for the realtime hub channel, over a real HTTP/2 connection.
-
-Runs the service on an ephemeral port in cleartext and speaks to it exactly as the
-game does: open ``/<Hub>/Connect``, send ``[0, 0]`` to connect, then drive a whole
-two-player multi-live session and assert the replies and broadcasts.
-
-Run: ``.venv/bin/python -m realtime.test_realtime``
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -78,9 +69,7 @@ class HubClient:
             ],
         )
         await self._flush()
-        # The client's connect request is method id 0 with no arguments.
         await self.send_request(0, None, expect_response=False)
-        # Drain the handshake so the server's marker and headers are consumed.
         await self.drain(timeout=1.0)
 
     async def _flush(self) -> None:
@@ -114,9 +103,6 @@ class HubClient:
             if not data:
                 break
             self._buf += data
-            # h2 bookkeeping (settings ack, window updates) must still be fed, and
-            # only the DATA payloads are gRPC frames -- the rest of the buffer is
-            # HTTP/2 framing, so it must not reach the gRPC parser.
             for ev in self.conn.receive_data(data):
                 if isinstance(ev, h2.events.DataReceived):
                     self.conn.acknowledge_received_data(
@@ -185,8 +171,6 @@ async def settle(*clients, timeout: float = 0.4) -> None:
 
 
 async def main() -> int:
-    # Each client is a DIFFERENT account: seats are keyed by account, so sharing a
-    # user id would make the second client reuse the first one's seat.
     service = RealtimeService(
         host="127.0.0.1",
         port=0,
@@ -199,7 +183,6 @@ async def main() -> int:
     host = HubClient("IMultiLiveHub", token="tok1")
     guest = HubClient("IMultiLiveHub", token="tok2")
     try:
-        # --- connect ---------------------------------------------------- #
         print("connect")
         await host.connect(port)
         check(
@@ -209,7 +192,6 @@ async def main() -> int:
         )
         check("host session registered", len(service.registry.sessions) == 1)
 
-        # --- create a private hall -------------------------------------- #
         print("\ncreate private hall")
         res = await host.call(
             "CreatePrivateHallAsync",
@@ -247,13 +229,11 @@ async def main() -> int:
         )
         key_code = res[3] if res else 0
         hall_id = res[1] if res else ""
-        # An int, not a fixed-width code: the capture shows both 6- and 8-digit codes.
         check(
             "key code is a number",
             isinstance(key_code, int) and 0 < key_code < 100_000_000,
         )
 
-        # --- a guest joins by key code ---------------------------------- #
         print("\nguest joins with the key code")
         await guest.connect(port)
         gres = await guest.call(
@@ -283,7 +263,6 @@ async def main() -> int:
         check("OnJoin user name", joined and joined[0][1] == "ゾメン")
         check("OnJoin member id", joined and joined[0][0] == 2)
 
-        # --- wrong key code is refused ---------------------------------- #
         print("\nwrong key code")
         stray = HubClient("IMultiLiveHub", token="tok3")
         await stray.connect(port)
@@ -293,7 +272,6 @@ async def main() -> int:
         check("unknown hall -> NotFoundHall (3)", bad and bad[0] == 3, f"got {bad!r}")
         stray.close()
 
-        # --- fetch users ------------------------------------------------ #
         print("\nfetch users")
         users = await host.call("FetchUsersAsync", None)
         check(
@@ -305,7 +283,6 @@ async def main() -> int:
         check("roster has 2 members", users and len(users[1]) == 2)
         check("can open hall is true", users and users[2] is True)
 
-        # --- ready + decide --------------------------------------------- #
         print("\nready and decide")
         await guest.call("ReadyForDecideMember", True)
         await settle(host)
@@ -318,7 +295,6 @@ async def main() -> int:
         check("OnGoGame broadcast", len(host.broadcasts("OnGoGame")) == 1)
         check("OnReadyGroup broadcast", len(host.broadcasts("OnReadyGroup")) == 1)
 
-        # --- music and difficulty --------------------------------------- #
         print("\nmusic and difficulty")
         await host.call("SelectMusicAsync", [252, False, False])
         await settle(guest)
@@ -350,7 +326,7 @@ async def main() -> int:
         check(
             "Host alone selects difficulty does not broadcast OnGoGame yet",
             len(host.broadcasts("OnGoGame")) == 1,
-        )  # only the 1 from decide_member
+        )
 
         await guest.call("SelectDifficultyAsync", [2, False])
         await settle(host, guest)
@@ -360,7 +336,6 @@ async def main() -> int:
             and len(guest.broadcasts("OnGoGame")) == 2,
         )
 
-        # --- game lifecycle --------------------------------------------- #
         print("\ngame lifecycle")
         await host.call("ReadyGameAsync", None)
         await guest.call("ReadyGameAsync", None)
@@ -405,7 +380,6 @@ async def main() -> int:
             and isinstance(exit_broadcasts[0][1], list),
         )
 
-        # --- continue play ---------------------------------------------- #
         print("\ncontinue play")
         cont = await host.call("ContinuePlayAsync", None)
         check(
@@ -424,10 +398,8 @@ async def main() -> int:
             .session.is_ready_decide_member,
         )
 
-        # Host marks ready in lobby
         await host.call("ReadyForDecideMember", True)
 
-        # Guest calls entry final result (e.g. from lingering result screen) and continue play
         await guest.call("EntryFinalResultAsync", None)
         check(
             "host status not overwritten back to ExitGame by guest's final result",
@@ -453,7 +425,6 @@ async def main() -> int:
             [1, True] in guest.broadcasts("OnReadyDecideMember"),
         )
 
-        # --- leaving ----------------------------------------------------- #
         print("\nleaving")
         guest.close()
         await asyncio.sleep(0.4)
@@ -468,7 +439,6 @@ async def main() -> int:
             2 not in service.registry.rooms[hall_id].members,
         )
 
-        # --- auth -------------------------------------------------------- #
         print("\nauthentication")
         bad_client = HubClient("IMultiLiveHub", token="nope")
         await bad_client.connect(port)
@@ -476,7 +446,6 @@ async def main() -> int:
         check("bad token gets no usable reply", r is None, f"got {r!r}")
         bad_client.close()
 
-        # --- circle hub -------------------------------------------------- #
         print("\ncircle hub")
         circle = HubClient("ICircleHub", token="tok1")
         await circle.connect(port)
@@ -493,7 +462,6 @@ async def main() -> int:
         check("chat text relayed", chats and chats[0][2] == "tes")
         circle.close()
 
-        # --- common hub -------------------------------------------------- #
         print("\ncommon hub")
         common = HubClient("ICommonHub", token="tok1")
         await common.connect(port)
@@ -501,9 +469,7 @@ async def main() -> int:
         check("invitations reply is an empty list", inv == [], f"got {inv!r}")
         common.close()
 
-        # --- friend invitation ------------------------------------------- #
         print("\nfriend invitation")
-        # A third account joins the public hub so it can receive the invite push.
         friend = HubClient("ICommonHub", token="tok3")
         await friend.connect(port)
         invited = await host.call(
@@ -528,7 +494,6 @@ async def main() -> int:
             "invitation carries the inviter's name", pushed and pushed[0][1] == "良太"
         )
         check("invite id is a string", pushed and isinstance(pushed[0][0], str))
-        # The invitee also sees it in the pull API on the next common-hub join.
         friend.close()
         await asyncio.sleep(0.3)
         friend2 = HubClient("ICommonHub", token="tok3")
@@ -544,11 +509,6 @@ async def main() -> int:
         check("invitations are consumed, not repeated", again == [], f"got {again!r}")
         friend2.close()
 
-        # --- the roster carries the REAL hashUserId --------------------- #
-        # Regression: the roster once carried a locally invented "0000000012" instead of
-        # the game's own obfuscated id. The client matches accounts by that value, so a
-        # made-up one breaks identity -- and, because invitations are addressed by it,
-        # silently breaks friend invites too.
         print("\nhashUserId on the roster")
         roster = await host.call("FetchUsersAsync", None)
         members = roster[1] if isinstance(roster, list) and len(roster) > 1 else []
@@ -571,7 +531,6 @@ async def main() -> int:
                 f"got {got!r}",
             )
 
-        # An invite addressed by the real hash must resolve; a made-up one must not.
         check(
             "invite by real hashUserId resolves to the account",
             _as_user_id(hash_id(10)) == 10,
@@ -581,11 +540,7 @@ async def main() -> int:
             _as_user_id("0000000010") is None,
         )
 
-        # --- seat survives a reconnect, and only multi-live owns it ------ #
         print("\nseat ownership and reconnects")
-        # A reconnecting socket for the same account takes over the seat, and the OLD
-        # socket closing afterwards must NOT tear the room down -- this is exactly what
-        # the capture shows (a reconnect issuing room-scoped calls without joining).
         replacement = HubClient("IMultiLiveHub", token="tok1")
         await replacement.connect(port)
         await settle(host)
@@ -601,7 +556,6 @@ async def main() -> int:
             len(service.registry.rooms) == 1,
             f"got {len(service.registry.rooms)}",
         )
-        # A hub that does not own seats must not steal one.
         probe = HubClient("ICircleHub", token="tok1")
         await probe.connect(port)
         room = next(iter(service.registry.rooms.values()))
@@ -620,17 +574,9 @@ async def main() -> int:
         )
         host = replacement
 
-        # --- the Connect frame is silent --------------------------------- #
-        # Regression: the client's first frame on a hub stream is the reserved ``[0, 0]``
-        # (Connect). Its id is 0, which is NOT a name hash, so it used to fall through to
-        # "unknown method id" and get an ERROR frame back -- a shape the client has no
-        # case for. The real server answers it with nothing at all, so any reply here is
-        # wrong. Verified against the captured session: on /ICircleHub/Connect the client
-        # sends [0, 0] after the marker and the real server stays silent.
         print("\nConnect frame")
         conn = HubClient("IMultiLiveHub", token="tok1")
         await conn.connect(port)
-        # connect() already sent [0, 0]; re-send so the reply window is unambiguous.
         before = len(conn.received)
         await conn.send_request(0, None, expect_response=False)
         await conn.drain(timeout=0.5)
@@ -640,7 +586,6 @@ async def main() -> int:
             after == [],
             f"got {after!r}",
         )
-        # The stream must still be usable afterwards.
         hall = await conn.call(
             "CreatePrivateHallAsync",
             [
@@ -668,13 +613,10 @@ async def main() -> int:
             isinstance(hall, list) and hall[0] is True,
             f"got {hall!r}",
         )
-        # Leave no trace: the room this created would otherwise be counted by the
-        # seat/reconnect checks below, which assert on the total number of rooms.
         await conn.call("ExitRoomAsync", None)
         conn.close()
         await asyncio.sleep(0.2)
 
-        # --- unknown hub ------------------------------------------------- #
         print("\nunknown hub")
         unknown = HubClient("INopeHub", token="tok1")
         await unknown.connect(port)

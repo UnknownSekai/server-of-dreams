@@ -20,8 +20,6 @@ class UserModel(BaseModel):
     currentRankPoint: int
     currentStamina: int
     maxStaminaRestoredAt: int
-    # coin/freeJewel/paidJewel come from the currency JOIN in get_users; queries that
-    # return a bare "user" row (e.g. adjust_user_stamina_atomic) leave them defaulted
     paidJewel: int = 0
     freeJewel: int = 0
     coin: int = 0
@@ -408,7 +406,6 @@ class LiveModel(BaseModel):
 
 
 class ActiveLiveModel(BaseModel):
-    # the one in-progress live per user (set at Start, consumed at Finish/Retire)
     userId: int
     id: int
     liveMasterId: int
@@ -1303,7 +1300,6 @@ class AlbumModel(BaseModel):
 
 
 class CircleSupportModel(BaseModel):
-    # per-company circle support (game: SupportCompanyLevelStatus), keyed by (userId, company)
     userId: int
     company: int
     level: int = 0

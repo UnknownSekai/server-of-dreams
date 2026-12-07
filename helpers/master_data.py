@@ -23,7 +23,7 @@ def master_data_manifest() -> MasterDataManifest:
     )
     return MasterDataManifest(
         uri=f"{day}/mastermemory_{version}.db",
-        sas_token="",  # Azure blob SAS; we serve the blob ourselves, so it's unused
+        sas_token="",
         version=version,
         publish_timestamp=ts,
     )

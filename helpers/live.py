@@ -1,15 +1,3 @@
-"""Build a LiveUnit / LiveTimeEvent from a party + masterdata.
-
-- Actor acting power calculation: 3-stage pipeline (Stage 1 base + component additions,
-  Stage 2 performance percentage additions, Stage 3 multiplication multipliers like
-  FinalPerformanceUpCancelSense). Both Actor.base_status and Actor.current_status reflect
-  the final calculated slot acting power matching official server serialization.
-- Opening Star Act & timing events: evaluates StartLive lights pooled up to 10 lights, applies
-  DecreaseRequire*Light reductions to the leader's requirements, and fires an opening Star Act
-  at timing_seconds = 0 if conditions are met.
-- Normal live sense timings: 8 windows spread evenly over song duration (1-2-3-4-5-3-2-1 formation).
-"""
-
 import random
 from typing import Optional
 
@@ -76,7 +64,6 @@ def _by_id(table: str) -> dict:
 
 
 def _lights(sense_type, count: int) -> list:
-    # SenseTypes and SenseLightTypes share values (Special=4, Amplification=3, ...)
     try:
         return [SenseLightTypes(int(sense_type))] * max(0, count)
     except ValueError:
@@ -98,7 +85,6 @@ _STAR_RANK_BONUS: dict = {}
 
 
 def _star_rank_bonus(star_rank: int) -> float:
-    # character_star_rank_master.status_bonus (percent points): rank -> bonus (rank 1 = 0.5, ...)
     if not _STAR_RANK_BONUS:
         _STAR_RANK_BONUS.update(
             {r.rank: r.status_bonus for r in cache.character_star_rank_master}
@@ -253,7 +239,6 @@ def _position_senses(
     return pos_sense
 
 
-# StarActConditionMaster light fields -> SenseLightTypes (a sense grants lights of its type)
 _LIGHT_FIELDS = {
     SenseLightTypes.Support: "support_light",
     SenseLightTypes.Control: "control_light",
@@ -303,42 +288,42 @@ class _SenseLightsManager:
     """
 
     def __init__(self, required: dict, required_free: int) -> None:
-        self.lights: list = []  # CurrentLights (ordered) -> total_sense_lights
-        self.fixed: dict = {t: 0 for t in required}  # CurrentFixedLights (per-color)
-        self.free: int = 0  # CurrentFreeLightsCount
+        self.lights: list = []
+        self.fixed: dict = {t: 0 for t in required}
+        self.free: int = 0
         self.required = required
         self.required_free = required_free
         self.required_count = (
             sum(required.values()) + required_free
-        )  # RequiredLightCount
+        )
 
-    def clear(self) -> None:  # ClearAllLights
+    def clear(self) -> None:
         for k in self.fixed:
             self.fixed[k] = 0
         self.lights.clear()
         self.free = 0
 
-    def grant(self, lights: list) -> tuple[bool, list]:  # GrantLights -> (fired, added)
+    def grant(self, lights: list) -> tuple[bool, list]:
         added: list = []
         fired = False
         for light in lights:
-            if light == SenseLightTypes.Variable:  # wildcard: always counts
+            if light == SenseLightTypes.Variable:
                 self.lights.append(light)
                 added.append(light)
             elif self.required.get(light, 0) > self.fixed.get(
                 light, 0
-            ):  # fill this color
+            ):
                 self.lights.append(light)
                 self.fixed[light] += 1
                 added.append(light)
-            elif self.free < self.required_free:  # fill a free slot
+            elif self.free < self.required_free:
                 self.lights.append(light)
                 self.free += 1
                 added.append(light)
-            else:  # off-color and no free slot -> overflow (dropped)
+            else:
                 continue
             if self.required_count and len(self.lights) >= self.required_count:
-                self.clear()  # star act consumes the collected lights
+                self.clear()
                 fired = True
                 break
         return fired, added
@@ -355,8 +340,6 @@ def _live_time_event(
     if sense_notation is not None:
         windows = [(d.timing_second, d.position) for d in sense_notation.details]
     else:
-        # normal live: 8 windows evenly spread over the song's stated duration, firing in
-        # the in-game unit formation order 1-2-3-4-5-3-2-1.
         step = music_time_second // 9
         formation = (1, 2, 3, 4, 5, 3, 2, 1)
         windows = [(step * i, formation[i - 1]) for i in range(1, 9)]
@@ -366,7 +349,6 @@ def _live_time_event(
     last_act: dict = {}
     timings: list = []
 
-    # Opening window (timing_seconds = 0): grant initial StartLive lights and evaluate opening star act
     if initial_lights:
         fired, added = mgr.grant(list(initial_lights))
         event = TimingEvent(
@@ -385,7 +367,6 @@ def _live_time_event(
         sense = pos_sense.get(pos)
         prev = last_act.get(pos)
         cool = sense["cool_time"] if sense else 0
-        # a window whose sense is still on cool_time can't fire -> all collected lights lost
         lost = sense is None or (prev is not None and (sec - prev) < cool)
         if lost:
             mgr.clear()
@@ -519,9 +500,6 @@ async def build_live_unit(conn, user_id: int, party_id: int, live_master_id: int
     leader_cm = character_master.get(leader_ch.characterMasterId) if leader_ch else None
     comp = _party_composition(slots, chars, character_master, sense_master)
 
-    # pass 1: collect each slot's full effects and aggregate All-range effects across the party
-    # (a Leader poster boosts everyone). Self/None effects stay slot-local. Album effects are
-    # party-wide (unlocked by album level).
     slot_effects: dict = {}
     party_all: list = album_effects(album_level, comp)
     for slot in slots:
@@ -541,7 +519,7 @@ async def build_live_unit(conn, user_id: int, party_id: int, live_master_id: int
         )
         if (
             cm is not None and ch is not None
-        ):  # talent-bloom effects (phase <= talentStage)
+        ):
             eff = eff + bloom_effects(
                 cm.bloom_bonus_group_master_id, ch.talentStage, comp
             )
@@ -550,8 +528,6 @@ async def build_live_unit(conn, user_id: int, party_id: int, live_master_id: int
         slot_effects[slot.position] = eff
         party_all += range_split(eff)[1]
 
-    # MaxPrincipal = base + the party's passive PrincipalGaugeLimitUp effects (each counted once:
-    # party-wide All-range + every slot's own effects).
     principal_max = max_principal(
         party_all + [e for effs in slot_effects.values() for e in range_split(effs)[0]]
     )
@@ -593,8 +569,6 @@ async def build_live_unit(conn, user_id: int, party_id: int, live_master_id: int
         )
         effects = matched_own + matched_party + circle
 
-        # intrinsic factor (percent points on the char base): awakening phase (10%/phase) +
-        # star rank status bonus + bloom BaseCorrection effects.
         intrinsic = (
             ch.awakeningPhase * 10
             + _star_rank_bonus(base.starRank if base else 0)
@@ -659,30 +633,20 @@ async def build_live_unit(conn, user_id: int, party_id: int, live_master_id: int
                     original_actor_id=ch.id,
                 )
             )
-        # start effects emitted once from their source slot (the effect's own range targets who)
         start_effects_all += start_effects(full, ch.id, len(start_effects_all))
         if (
             slot.position == leader_position and sam is not None
-        ):  # leader drives the star act
+        ):
             star_act = StarAct(
                 score_factor=sam.acquirable_score_percent,
                 actor_id=ch.id,
                 branch_condition=int(sam.branch_condition1),
             )
 
-    # sum of every actor's current status total (0 while status is a placeholder)
     total_status = sum(a.current_status.total_status for a in actors.values())
 
     lm = _by_id("live_master").get(live_master_id)
 
-    # The Stella->Olivier intro marks how the chart was entered, not play history: it plays
-    # when the live was launched by holding the Stella button, and Challengeable is the only
-    # status that gesture is offered on. Purchasable means an Olivier clear at this level or
-    # above has put the chart in the shop instead, so it has to be bought, and Released picks
-    # straight off the difficulty list -- neither shows a transition. It repeats for as long
-    # as the chart stays Challengeable. StartLivePayload carries no field for the gesture
-    # itself (it ends at trial_party_event_stage_master_id), so status is all there is to go
-    # on.
     is_first_olivier = False
     if lm is not None and int(lm.difficulty) == int(MusicDifficulties.Olivier):
         music = next(
@@ -697,8 +661,6 @@ async def build_live_unit(conn, user_id: int, party_id: int, live_master_id: int
             OlivierReleaseStatuses.Challengeable
         )
 
-    # normal live: time events spread over the song duration (no sense notation).
-    # TimeEvents is keyed by the timing second; the value is that window's TimingEvent.
     music = _by_id("music_master").get(lm.music_master_id) if lm is not None else None
     pos_sense = _position_senses(
         slots,
@@ -734,7 +696,6 @@ async def build_live_unit(conn, user_id: int, party_id: int, live_master_id: int
         initial_lights,
     )
     time_events = {t.timing_seconds: t.event for t in lte.timings}
-    # lights needed for a star act = the leader's typed requirements + free lights
     star_act_sense_light_count = sum(condition[0].values()) + condition[1]
 
     live_id = random.randint(1_000_000, 9_999_999_999)
@@ -747,9 +708,6 @@ async def build_live_unit(conn, user_id: int, party_id: int, live_master_id: int
         total_status=total_status,
         star_act_sense_light_count=star_act_sense_light_count,
         max_principal=principal_max,
-        # base_score_difficulty_auto_coefficient: per-difficulty, server-set (tutorial 0.95).
-        # Alternative seen elsewhere -- COULD BE ACCURATE, NEEDS CHECKING:
-        #   1.05 when live_master_id % 10 == 4, else 1.0
         base_score_difficulty_auto_coefficient=0.95,
         is_first_play_olivier=is_first_olivier,
         u_active_live_id=live_id,

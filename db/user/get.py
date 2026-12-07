@@ -192,7 +192,6 @@ from models.database import (
 
 
 def get_users(user_id: int) -> SelectQuery[UserModel]:
-    # coin/freeJewel/paidJewel come from the "currency" table (single source of truth)
     return SelectQuery(
         UserModel,
         'SELECT u.*, COALESCE(c."coin", 0) AS "coin", '
@@ -1070,8 +1069,6 @@ def get_connect_with_passwords(user_id: int) -> SelectQuery[ConnectWithPasswordM
 def get_connect_with_password_by_linkage_code(
     linkage_code: str,
 ) -> SelectQuery[ConnectWithPasswordModel]:
-    # the takeover lookup is by linkage code alone: the caller is unauthenticated and does
-    # not know its own userId yet.
     return SelectQuery(
         ConnectWithPasswordModel,
         'SELECT * FROM "connect_with_password" WHERE "linkageCode" = $1',

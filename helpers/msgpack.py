@@ -1,16 +1,3 @@
-"""MessagePack helpers mimicking MessagePack-CSharp (the game's serializer).
-
-C# ``[MessagePackObject]`` + ``[Key(int)]`` serialize as an **array indexed by
-key** (gaps -> nil), enums as their integer value, strings as str, byte[] as bin.
-So: ``msgpack.packb(array, use_bin_type=True)`` /
-``msgpack.unpackb(data, raw=False, strict_map_key=False)``.
-
-Responses use the game's common envelope: five concatenated msgpack objects read
-by ``MessagePackStreamReader`` in order — ``Fault[]``, ``TResult``,
-``IDataObject[]`` (present), ``DeletedDataObject[]``, ``INotificationObject[]``.
-Requests are a single msgpack object (the payload array).
-"""
-
 import datetime
 from enum import IntEnum
 from typing import Any, Optional, Type, TypeVar, Union, overload
@@ -42,7 +29,6 @@ _INT_TYPES = {
     "char",
 }
 _FLOAT_TYPES = {"float", "double", "decimal"}
-# C# default(DateTime) == DateTime.MinValue (0001-01-01): this many seconds before the Unix epoch.
 DATETIME_MIN = msgpack.Timestamp(-62135596800, 0)
 _EPOCH_UTC = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
 
@@ -75,8 +61,6 @@ def iso_to_micros(s: str) -> Optional[int]:
 
 
 def _zero(base, kind):
-    # non-nullable C# value types serialize as default(T); the client reads them
-    # with ReadInt32/ReadInt64/etc. which throw on msgpack nil.
     if kind == "enum":
         return 0
     if base == "bool":
@@ -107,7 +91,7 @@ def _encode(base, is_array, kind, nullable, v):
 def to_wire(obj):
     if obj is None:
         return None
-    if isinstance(obj, dict):  # Dictionary<K,V> -> msgpack map, values converted
+    if isinstance(obj, dict):
         return {k: to_wire(v) for k, v in obj.items()}
     if isinstance(obj, (list, tuple)):
         return [to_wire(x) for x in obj]
@@ -145,7 +129,7 @@ def from_array(name, arr):
     kwargs = {}
     for key, fn, base, is_array, kind, nullable in KEYS[name]:
         v = _decode(base, is_array, kind, arr[key] if key < len(arr) else None)
-        if v is not None:  # nil/missing -> let the field default (default(T)) apply
+        if v is not None:
             kwargs[fn] = v
     return getattr(models, name)(**kwargs)
 
@@ -154,8 +138,8 @@ def pack(value) -> bytes:
     return msgpack.packb(to_wire(value), **_PACK) or b""
 
 
-_LZ4_BLOCK = 99  # ExtType(99, <msgpack int uncompressedLen><raw lz4 block>)
-_LZ4_BLOCK_ARRAY = 98  # [ExtType(98, lens...), bin(block0), .. bin(blockN-1)]
+_LZ4_BLOCK = 99
+_LZ4_BLOCK_ARRAY = 98
 
 
 def _lz4_decompress(block, size: int) -> bytes:
@@ -239,8 +223,6 @@ def deleted(type_name: str, id: int) -> "models.DeletedDataObject":
 
 
 def union(key: int, value) -> list:
-    # IDataObject[] / INotificationObject[] element: [discriminatorKey, packed value].
-    # e.g. union(IDATA_OBJECT_KEY["Live"], live_model) for a `present` entry.
     return [key, to_wire(value)]
 
 

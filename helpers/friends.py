@@ -65,7 +65,6 @@ async def _friend_result(
         introduction=profile.introduction,
         last_logged_in_at=_iso(account.lastLoginAt if account else 0),
         name=profile.name,
-        # another user's rate is hidden (null) unless they made it public
         player_rate=profile.playerRate if profile.isPublicPlayerRate else None,
         is_public_player_rate=profile.isPublicPlayerRate,
         league_class=profile.leagueClass,
@@ -90,7 +89,7 @@ async def list_result(app, user_id: Optional[int], kind: str) -> FriendListResul
         elif kind == "received":
             reqs = await conn.fetch(get_received_requests(user_id))
             targets = [(r.fromUserId, False) for r in reqs]
-        else:  # sending
+        else:
             reqs = await conn.fetch(get_sending_requests(user_id))
             targets = [(r.toUserId, False) for r in reqs]
         results = []
@@ -136,7 +135,6 @@ async def send_request(app, user_id: Optional[int], target_str: Optional[str]) -
             return S.IsFriends
         if await conn.fetchrow(get_request(user_id, target)) is not None:
             return S.IsApplying
-        # mutual: they already requested us -> becoming friends instead of re-requesting
         if await conn.fetchrow(get_request(target, user_id)) is not None:
             now = _now()
             await conn.execute(remove_request(target, user_id))
@@ -158,7 +156,7 @@ async def accept_request(app, user_id: Optional[int], from_str: Optional[str]) -
         if from_id is None:
             return S.Canceled
         if await conn.fetchrow(get_request(from_id, user_id)) is None:
-            return S.Canceled  # request was cancelled / never existed
+            return S.Canceled
         if len(await conn.fetch(get_friends(user_id))) >= _FRIEND_LIMIT:
             return S.AcceptUserFriendsLimitOver
         if len(await conn.fetch(get_friends(from_id))) >= _FRIEND_LIMIT:

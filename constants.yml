@@ -1,21 +1,8 @@
-# Hardcoded server constants; some of these MAY only exist in server-side logic,
-# but others MAY be in masterdata that we haven't found.
-
-# Player-rank XP awarded per 1 stamina spent on a live (rank progression at finish).
 rank_xp_per_stamina: 4.5
 
-# Lessons.
-lesson_star_points: 250   # character star points granted for a cleared lesson
-lesson_rank_xp: 1500      # player-rank XP granted for a cleared lesson
+lesson_star_points: 250
+lesson_rank_xp: 1500
 
-# Daily limits live in the client (Constants.Live); the server only reports each day's used
-# counts in the DailyLimit entity and the client caps against its own values:
-#   - auto-play: 30/day, or 50 with a valid Star Pass
-#   - music-course free challenges: 2/day (course_free_attempts below)
-# dailyLessonTimes has no known client cap.
-# Values confirmed from the 2.31.1 client dump: https://github.com/UnknownSekai/server-of-dreams/issues/2
-
-# Music-course lives.
-course_free_attempts: 2            # free stage-0 attempts before an entry fee applies (client MusicCourseDailyFreePlayLimit)
-waive_missing_course_tickets: true # let a run start even if the entry-fee item is missing
-unlimited_attempts: false          # ignore all daily/attempt limits when true
+course_free_attempts: 2
+waive_missing_course_tickets: true
+unlimited_attempts: false

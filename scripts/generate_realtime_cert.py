@@ -1,23 +1,3 @@
-"""Generate a self-signed TLS cert + key for the realtime StreamingHub, no openssl needed.
-
-    python -m scripts.generate_realtime_cert                             # host from config
-    python -m scripts.generate_realtime_cert --host a.com --host 10.0.0.5  # several names
-    python -m scripts.generate_realtime_cert --force                     # overwrite existing
-
-Equivalent to the openssl recipe in realtime/README.md (rsa:4096, sha256, self-signed, 365
-days) but built with the ``cryptography`` package, whose wheel bundles its own OpenSSL -- so
-no system ``openssl`` binary is required.
-
-The cert is valid for every name in its subjectAltName: the realtime host (CN, from
-``multi_real_time_server_url`` or the first ``--host``), any extra ``--host`` or
-``realtime.cert_hosts`` entries, and always ``localhost`` + ``127.0.0.1`` for local testing.
-A TLS client accepts the cert as long as the host it connects to is one of those, so add
-every hostname/IP the client might reach -- a future online host included. Each entry is
-auto-classified as a DNS name or an IP address.
-
-The cert must still be one the client trusts; see realtime/README.md and realtime_main.py.
-"""
-
 import argparse
 import ipaddress
 import ssl
@@ -47,7 +27,6 @@ def _load_config() -> dict:
 
 
 def _host_from_url(url: str) -> str:
-    # multi_real_time_server_url looks like https://lb-realtime.wds-stellarium.com[:port]
     netloc = urlparse(url).netloc or url
     return netloc.rsplit("@", 1)[-1].split(":", 1)[0].strip()
 
@@ -58,8 +37,6 @@ def _resolve(path_str: str) -> Path:
 
 
 def _build_sans(hosts: list[str]) -> list[x509.GeneralName]:
-    # every host plus localhost + loopback, order kept, duplicates dropped, each
-    # classified as an IP (literal address) or a DNS name
     sans: list[x509.GeneralName] = []
     seen: set[str] = set()
     for name in [*hosts, "localhost", "127.0.0.1"]:
@@ -80,7 +57,6 @@ def generate(
     key = rsa.generate_private_key(public_exponent=65537, key_size=4096)
     pub = key.public_key()
     sans = _build_sans(hosts)
-    # cn is only a label for modern clients (they verify against SAN); use the first host
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, hosts[0])])
     now = datetime.now(timezone.utc)
     cert = (
@@ -89,7 +65,7 @@ def generate(
         .issuer_name(name)
         .public_key(pub)
         .serial_number(x509.random_serial_number())
-        .not_valid_before(now - timedelta(hours=1))  # small backdate tolerates clock skew
+        .not_valid_before(now - timedelta(hours=1))
         .not_valid_after(now + timedelta(days=days))
         .add_extension(x509.SubjectAlternativeName(sans), critical=False)
         .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
@@ -151,8 +127,6 @@ def main() -> None:
     parser.add_argument("--force", action="store_true", help="overwrite existing files")
     args = parser.parse_args()
 
-    # primary hosts from --host, else the configured realtime url; extra names from
-    # realtime.cert_hosts are always folded in so a future online host can live in config
     primary = args.host or [_host_from_url(cfg.get("multi_real_time_server_url", ""))]
     extra = rt.get("cert_hosts") or []
     hosts = [h.strip() for h in [*primary, *extra] if h and h.strip()]
@@ -168,8 +142,6 @@ def main() -> None:
 
     sans = generate(hosts, cert_path, key_path, args.days)
 
-    # sanity: load the pair exactly as realtime/transport.py will, so a bad cert fails here
-    # rather than at first client connect
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(str(cert_path), str(key_path))
     ctx.set_alpn_protocols(["h2"])

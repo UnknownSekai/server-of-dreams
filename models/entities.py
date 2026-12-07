@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .enums import *
 
 from models.master_data import Status
-from models.master_data import *  # master types live in models/master_data/
+from models.master_data import *
 
 
 class AbilityVarietyUpPayload(BaseModel):
@@ -891,13 +891,8 @@ class EpisodeResult(BaseModel):
     episode_detail_asset_source: Optional[str] = None
 
 
-# One character's on-screen state for a scene line (a member of EpisodeDetailResult.CharacterMotions).
-# Aliases are the vendored-JSON (PascalCase) keys so the files in _data/episodes/ load directly.
 class EpisodeDetailCharacterMotionResult(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
-    # NB: the vendored JSON spells this one field camelCase ("slotNumber") while every other
-    # field is PascalCase -- without the right alias every character defaults to slot 0 and they
-    # all stack in one place, so only one shows.
     slot_number: int = Field(default=0, alias="slotNumber")
     facial_expression_master_id: Optional[int] = Field(
         default=None, alias="FacialExpressionMasterId"
@@ -925,8 +920,6 @@ class EpisodeDetailCharacterMotionResult(BaseModel):
     spine_size: SpineSizes = Field(default=SpineSizes.Middle, alias="SpineSize")
 
 
-# A single scene line of an episode (dialogue + presentation). The vendored JSON omits null
-# fields; the model fills them so the wire array (models/keys.py) has all 24 slots.
 class EpisodeDetailResult(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     id_: int = Field(default=0, alias="Id")
@@ -1681,8 +1674,6 @@ class Actor(BaseModel):
 
 
 class LiveUnit(BaseModel):
-    # actors/time_events are MessagePack maps (Dictionary<int, ...>); we hold them as plain
-    # dicts so to_wire serializes them as msgpack maps
     actors: dict = Field(default_factory=dict)
     time_events: dict = Field(default_factory=dict)
     possible_senses: list[Sense] = Field(default_factory=list)
@@ -3127,7 +3118,7 @@ class UserProfile(BaseModel):
     m_trophy_id2: Optional[int] = None
     m_trophy_id3: Optional[int] = None
     player_rate: Optional[float] = (
-        None  # own data always fills it; null when hidden for others
+        None
     )
     is_public_player_rate: bool = False
     league_class: LeagueClassTypes = LeagueClassTypes.None_

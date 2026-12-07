@@ -47,7 +47,6 @@ async def _claim_star_rewards(s: State, base_master_id: int) -> "StarPointResult
             cid = st.character_mission_category_level_master_id
             points += categories[cid].give_star_point // sizes[cid]
         claimed = max(st.stage_order for st in pending)
-        # a completed category stays at its last stage until its next level unlocks
         current = next(
             (st for st in available if st.stage_order > claimed), available[-1]
         )
@@ -111,18 +110,16 @@ async def _claim_star_rewards(s: State, base_master_id: int) -> "StarPointResult
     )
 
 
-# /api/CharacterMissions/checkInitializeMissions
 @router.post(
     "/api/CharacterMissions/checkInitializeMissions",
     name="CharacterMission_CheckInitializeCharacterMissions",
 )
 async def character_mission_check_initialize_character_missions(request: Request):
     app: YumeApp = request.app
-    payload = {}  # no payload
+    payload = {}
     return respond(BooleanResult())
 
 
-# /api/CharacterMissions/{mCharacterBaseId}/receiveAllMission
 @router.post(
     "/api/CharacterMissions/{mCharacterBaseId}/receiveAllMission",
     name="CharacterMission_ReceiveAllMissionRewards",
@@ -138,7 +135,6 @@ async def character_mission_receive_all_mission_rewards(
         return respond(StarPointResult())
 
 
-# /api/CharacterMissions/BulkReceiveAllMission
 @router.post(
     "/api/CharacterMissions/BulkReceiveAllMission",
     name="CharacterMission_ReceiveAllMissionRewardsAll",
@@ -164,7 +160,6 @@ async def character_mission_receive_all_mission_rewards_all(request: Request):
         return respond([])
 
 
-# /api/CharacterMissions/{mCharacterBaseId}/receiveKeyMission
 @router.post(
     "/api/CharacterMissions/{mCharacterBaseId}/receiveKeyMission",
     name="CharacterMission_ReceiveKeyMissionRewards",

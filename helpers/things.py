@@ -1,8 +1,3 @@
-"""Granting "things" (rewards) -- the item/currency analog of sekai's materials. A grant
-adds any ThingType to its proper per-user table (currency, item stock, stamina, a json
-collection, or an owned possession row) and returns a ReceivedThing describing it.
-"""
-
 import random
 from typing import Optional
 
@@ -23,11 +18,7 @@ from helpers.music_unlock import granted_music_state
 from models import ReceivedThing
 from models.enums import ThingTypes as T
 
-# possession tables -- one owned row per unit: ThingType -> (table, masterId col, fixed extra cols).
-# Character/Accessory are handled separately (they need masterdata-derived fields).
 _POSSESSION = {
-    # posters start at level 1, not the column's 0 -- Character/Accessory hardcode the same
-    # in their create_* queries, and Poster is the only possession here with a level column
     T.Poster: ("poster", "posterMasterId", {"level": 1}),
     T.Costume: ("costume", "costumeMasterId", {}),
     T.Trophy: ("trophy", "trophyMasterId", {}),
@@ -36,7 +27,6 @@ _POSSESSION = {
     T.Decoration: ("decoration", "decorationMasterId", {}),
     T.AlbumTheme: ("album_theme", "albumThemeMasterId", {}),
 }
-# per-user singleton collections -- masterId appended to a json array: ThingType -> (table, array col)
 _COLLECTION = {
     T.Stamp: ("stamp", "stampMasterIds"),
     T.NameColor: ("name_color", "nameColorMasterIds"),
@@ -46,7 +36,6 @@ _COLLECTION = {
     T.IconFrame: ("icon_frame", "iconFrameMasterIds"),
     T.HomeSkin: ("home_skin", "homeSkinMasterIds"),
 }
-# ThingType -> the per-user entity type its grant writes (so callers can build `present`)
 _PRESENT_TYPE = {
     T.Coin: "Currency",
     T.Jewel: "Currency",
@@ -104,10 +93,6 @@ async def _owned_base(
 
 
 async def _grant_character(conn, user_id: int, character_master_id: int) -> None:
-    # Character.characterBaseId points at an owned CharacterBase; resolve it via
-    # CharacterMaster.character_base_master_id. Dual-idol cards also carry a second idol
-    # (secondary_character_base_master_id) -- without its CharacterBase the client hangs on
-    # the party edit/view screens, so link it here too.
     master = _by_id("character_master").get(character_master_id)
     base_master_id = master.character_base_master_id if master is not None else None
     secondary_master_id = (
@@ -169,8 +154,6 @@ async def repair_dual_cards(conn) -> int:
 
 
 async def _grant_accessory(conn, user_id: int, accessory_master_id: int) -> None:
-    # fixed effects stay derived from AccessoryMaster on demand; only the rolled random
-    # effects (one per random_effect_group) are persisted in accessory_effects.
     master = _by_id("accessory_master").get(accessory_master_id)
     groups = _by_id("random_effect_group_master")
     effects: list = []
@@ -215,7 +198,6 @@ async def grant_thing(
         table, array_col = _COLLECTION[t]
         await conn.execute(grant_collection(table, array_col, user_id, thing_id))
     elif t == T.Music:
-        # a song earned after the Stella/Olivier thresholds is born already unlocked
         stella, olivier_status = await granted_music_state(conn, user_id, thing_id)
         extra = {
             "isPossession": True,
@@ -229,7 +211,7 @@ async def grant_thing(
         )
     elif t in _POSSESSION:
         table, master_col, extra = _POSSESSION[t]
-        for _ in range(max(1, int(quantity))):  # one owned row per unit
+        for _ in range(max(1, int(quantity))):
             await conn.execute(
                 grant_possession(
                     table, master_col, user_id, _random_id(), thing_id, extra

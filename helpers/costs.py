@@ -1,10 +1,3 @@
-"""Charge a caller's items/coin atomically for an upgrade or purchase.
-
-Each helper checks affordability first and writes nothing unless the whole bill can be
-paid, so an operation can never half-charge and then fail. Call inside the operation's
-own DB transaction.
-"""
-
 from db.user import add_currency, get_currencys, get_items, increment_item_stocks
 
 

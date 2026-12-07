@@ -1,13 +1,3 @@
-"""Serve the local Addressables catalogs. Everything derives from the decompressed
-``assets/<kind>/<platform>/catalog.json`` that ``download_all_assets`` writes:
-
-- ``.json.br`` -> brotli of that json (the client decompresses it by extension)
-- ``.hash``    -> SpookyHash-128 of that json, little-endian, lowercase hex
-
-Both carry a ``Content-MD5`` (base64 of md5) matching the official server. Results
-are memoized since compression/hashing the 10-50 MB catalogs is not free.
-"""
-
 import base64
 import hashlib
 from pathlib import Path
@@ -19,7 +9,6 @@ import spookyhash
 from helpers.config import config
 
 ASSETS = Path(__file__).resolve().parent.parent / "_data" / "assets"
-# where bundle requests are redirected when local_assets is off (hardcoded on purpose)
 OFFICIAL_ASSET_URL = "https://assets-e.wds-stellarium.com/production"
 
 _br_cache: Dict[str, Tuple[bytes, str]] = {}
@@ -79,7 +68,7 @@ def bundle(kind: str, platform: str, rel_path: str) -> Optional[Tuple[bytes, str
     def _try(k: str) -> Optional[Tuple[bytes, str]]:
         path = (ASSETS / k / plat / rel_path).resolve()
         root = (ASSETS / k / plat).resolve()
-        if root not in path.parents or not path.is_file():  # stay inside the asset dir
+        if root not in path.parents or not path.is_file():
             return None
         body = path.read_bytes()
         return body, _content_md5(body)
@@ -103,7 +92,7 @@ def static_content(rel_path: str) -> Optional[Tuple[bytes, str]]:
     astc.gz as-is. Not memoized (thousands of banners)."""
     path = (ASSETS / "static-assets" / rel_path).resolve()
     root = (ASSETS / "static-assets").resolve()
-    if root not in path.parents or not path.is_file():  # stay inside the dir
+    if root not in path.parents or not path.is_file():
         return None
     body = path.read_bytes()
     return body, _content_md5(body)

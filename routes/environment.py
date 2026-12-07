@@ -11,7 +11,6 @@ from models import *
 router = APIRouter(tags=["Environment"])
 
 
-# /api/Environment?applicationVersion=&gameVersion=
 @router.post("/api/Environment", name="Environment_GetEnvironment")
 async def environment_get_environment(
     request: Request,
@@ -24,10 +23,8 @@ async def environment_get_environment(
     return respond(environment())
 
 
-# /api/Environment/Ping
 @router.get("/api/Environment/Ping", name="Environment_Ping")
 async def environment_ping(request: Request):
     app: YumeApp = request.app
-    payload = {}  # no payload
-    # update/maintenance check ping -> always healthy on this server
+    payload = {}
     return respond(BooleanResult(is_success=True))

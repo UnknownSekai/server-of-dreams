@@ -1,61 +1,24 @@
-"""gRPC + MagicOnion framing for the realtime StreamingHubs.
-
-Wire shape, both directions::
-
-    gRPC:       flag(1 byte) + length(4 bytes big-endian) + payload
-    MagicOnion: a MessagePack array inside the payload
-
-The array's LENGTH is the message type -- there is no type byte on the wire for
-the common cases. Shapes, verified against a live capture:
-
-Client -> server
-    ``[MessageId, MethodId, args]``   request that expects a response
-    ``[MethodId, args]``              fire-and-forget request (no response)
-    ``[0x7e, nil, nil, [ClientTime]]`` client heartbeat
-
-Server -> client
-    ``[MessageId, MethodId, result]``  response, echoing the request's MessageId
-    ``[MessageId, status, detail, msg]`` response carrying an error
-    ``[MethodId, args]``               broadcast (a receiver callback)
-    ``[0x7f, nil, nil, nil]``          server heartbeat
-
-A common trap: ``frame[0]`` on a REQUEST is the message id, not a message type.
-Reading it as a type makes every request look like "RequestFireAndForget" and
-shifts every argument by one.
-"""
-
 from __future__ import annotations
 
 import io
 import lz4.block
 import msgpack
 
-# MessagePack-CSharp extension types the game uses for compressed payloads.
-_LZ4_BLOCK = 99  # ExtType(99, <msgpack int uncompressedLen><raw lz4 block>)
-_LZ4_BLOCK_ARRAY = 98  # [ExtType(98, lens...), bin(block0), .. bin(blockN-1)]
+_LZ4_BLOCK = 99
+_LZ4_BLOCK_ARRAY = 98
 
-# Heartbeat type bytes. These ARE explicit on the wire (position 0 of the array),
-# unlike the request/response/broadcast shapes above.
 TYPE_CLIENT_HEARTBEAT = 0x7E
 TYPE_SERVER_HEARTBEAT = 0x7F
 
-# gRPC frame flag: 0 = uncompressed, 1 = compressed.
 FLAG_UNCOMPRESSED = 0
 FLAG_COMPRESSED = 1
 
-# The first message the server writes on every hub stream. It is a pure
-# anti-buffering marker (so a reverse proxy flushes the response headers), NOT a
-# protocol message: MagicOnion's client switch has no case for -1 and drops it.
-# Kept byte-for-byte from MagicOnion.Server's `MarkerResponseBytes`.
-MARKER_PAYLOAD = bytes([0x93, 0xFF, 0x00, 0x0C])  # msgpack: [-1, 0, nil]
+MARKER_PAYLOAD = bytes([0x93, 0xFF, 0x00, 0x0C])
 
 _PACK = dict(use_bin_type=True)
 _UNPACK = dict(raw=False, strict_map_key=False)
 
 
-# --------------------------------------------------------------------------- #
-# gRPC frame layer
-# --------------------------------------------------------------------------- #
 def split_grpc_frames(data: bytes) -> list[tuple[bool, bytes]]:
     """Split a gRPC body into ``(compressed, payload)`` pairs.
 
@@ -83,9 +46,6 @@ def wrap_grpc_frame(payload: bytes, compressed: bool = False) -> bytes:
     return bytes([flag]) + len(payload).to_bytes(4, "big") + payload
 
 
-# --------------------------------------------------------------------------- #
-# Compression (MessagePack-CSharp Lz4BlockArray / Lz4Block)
-# --------------------------------------------------------------------------- #
 def _is_lz4_block_array(obj) -> bool:
     return (
         isinstance(obj, (list, tuple))
@@ -192,9 +152,6 @@ def pack_payload(value) -> bytes:
     return msgpack.packb(value, **_PACK)
 
 
-# --------------------------------------------------------------------------- #
-# MagicOnion message layer
-# --------------------------------------------------------------------------- #
 class Message:
     """One decoded MagicOnion frame.
 
@@ -211,7 +168,7 @@ class Message:
         self.args = args
         self.raw = raw
 
-    def __repr__(self) -> str:  # pragma: no cover - debugging aid
+    def __repr__(self) -> str:  # pragma: no cover
         return (
             f"Message(kind={self.kind!r}, message_id={self.message_id!r}, "
             f"method_id={self.method_id!r}, args={self.args!r})"
@@ -252,7 +209,6 @@ def read_message(payload: bytes, direction: str = "c2s") -> Message:
             three_element, message_id=obj[0], method_id=obj[1], args=unpack_args(obj[2])
         )
     if len(obj) >= 4:
-        # A 4-element frame is an error response: [MessageId, status, detail, msg]
         return Message(
             "response_with_error",
             message_id=obj[0],
