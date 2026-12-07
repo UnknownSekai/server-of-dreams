@@ -25,6 +25,8 @@ _PRESERVATION_TABLES = (
     "data jsonb NOT NULL)",
     'ALTER TABLE active_live ADD COLUMN IF NOT EXISTS "isAutoPlay" '
     "boolean NOT NULL DEFAULT false",
+    'ALTER TABLE active_live ADD COLUMN IF NOT EXISTS "staminaCost" '
+    "bigint NOT NULL DEFAULT 0",
 )
 
 realtime_service = build_service(config, decode_jwt)

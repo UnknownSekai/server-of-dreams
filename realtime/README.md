@@ -46,10 +46,13 @@ python -m scripts.generate_realtime_cert --host lb-realtime.wds-stellarium.com -
 - Writes `certs/realtime-cert.pem` / `certs/realtime-key.pem` (or `certfile` / `keyfile`); RSA 4096, SHA-256, 365 days
 - Options: `--host`, `--cert`, `--key`, `--days`, `--force`
 
-With OpenSSL:
+With OpenSSL (`REPLACEME` = realtime domain or LAN IP):
 
 ```bash
-openssl req -x509 -newkey rsa:4096 -nodes -sha256   -keyout key.pem -out cert.pem -days 365   -subj "/CN=your-realtime-domain.com"   -addext "subjectAltName=DNS:your-realtime-domain.com,DNS:localhost,IP:127.0.0.1"
+openssl req -x509 -newkey rsa:4096 -nodes -sha256 \
+  -keyout certs/realtime-key.pem -out certs/realtime-cert.pem -days 365 \
+  -subj "/CN=REPLACEME" \
+  -addext "subjectAltName=DNS:REPLACEME,DNS:localhost,IP:127.0.0.1"
 ```
 
 ## Protocol

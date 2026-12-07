@@ -1,31 +1,61 @@
 # Server of Dreams (夢のサーバー)
 WIP private server for a certain EOSed mobile theatre idol rhythm game.
 
-## Run
-Requires PostgreSQL. Copy `config.example.yml` to `config.yml`.
+## Setup
+Linux (other OSes untested). Requires Docker, Python, mitmproxy (optional).
 
 ```bash
+cp config.example.yml config.yml
+docker run --name soddb \
+  -e POSTGRES_USER=postgres \
+  -e POSTGRES_PASSWORD=postgres \
+  -e POSTGRES_DB=server_of_dreams \
+  -p 5432:5432 \
+  -v sod_volume:/var/lib/postgresql \
+  -d postgres:18
+python -m venv venv
+source venv/bin/activate
 pip install -r requirements.txt
 python -m scripts.database_setup
 python -m scripts.download_masterdata
 python -m scripts.download_all_assets
-python main.py
+python -m scripts.generate_realtime_cert
 ```
 
-- Assets: [asset-of-dreams](https://github.com/Ryota537/asset-of-dreams)
-- Migrations: [scripts/database_migration](scripts/database_migration/README.md)
-- Realtime (multiplayer, circles): [realtime](realtime/README.md)
-- [Changelog](CHANGELOG.md)
+- Docker may need `sudo`; SQLite support planned
+- Fill `config.yml` (incl. `realtime`) before generating the realtime cert; manual OpenSSL: [realtime](realtime/README.md#certificate)
+- New terminal: `source venv/bin/activate`
+
+## Run
+
+```bash
+docker container start soddb
+source venv/bin/activate
+python main.py
+mitmproxy -s mitm_redirect_sirius_to_local.py -p 8888
+```
+
+- mitmproxy optional
+- Stop: Ctrl+C, `docker container stop soddb`; `docker container rm soddb` deletes the database
+
+| | |
+|---|---|
+| Assets | [asset-of-dreams](https://github.com/Ryota537/asset-of-dreams) |
+| Migrations | [scripts/database_migration](scripts/database_migration/README.md) |
+| Realtime (coop, friends, circles) | [realtime](realtime/README.md) |
+| Changelog | [CHANGELOG.md](CHANGELOG.md) |
 
 ## Config
 
 | Key | |
 |---|---|
-| `api_endpoint` | base URL sent to the client; keep the official URL when redirecting through `mitm_redirect_sirius_to_local` without a domain |
+| `host` | local network IP or domain |
+| `api_endpoint` | URL sent to the client; official URL with `mitm_redirect_sirius_to_local` and no domain, else your IP / domain (http) |
 | `*_url` | `/api/Environment` URLs |
 | `stamina_recovery_seconds` | seconds per stamina point |
 | `local_assets` | serve bundles from `assets/` (else redirect to the official CDN); catalogs are always local |
 | `grant_music_tickets` | new/imported accounts get 100000 song tickets (item 130001) |
+| `database.password` | change in production |
 | `realtime` | see [realtime](realtime/README.md) |
 
 `constants.yml`:

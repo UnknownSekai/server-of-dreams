@@ -3,7 +3,7 @@ port: 8080
 
 server_version: "2.31.3"
 asset_version: "1.96.0"
-master_data_publish_timestamp: 1784297595
+master_data_publish_timestamp: 1790650219
 feature_maintenance_flags: "0"
 maintenance: false
 maintenance_message: ""
@@ -12,7 +12,7 @@ stamina_recovery_seconds: 80
 local_assets: false
 grant_music_tickets: false
 
-api_endpoint: http://127.0.0.1:8080
+api_endpoint: https://lb-api.wds-stellarium.com
 
 # NOTE: change all to same endpoint if hosting on a domain (merged assets-e into api server)
 master_data_url: https://assets-e.wds-stellarium.com/master-data/production
@@ -35,6 +35,8 @@ database:
 realtime:
   host: 0.0.0.0
   port: 8443
+  certfile: "certs/realtime-cert.pem"
+  keyfile: "certs/realtime-key.pem"
   auto_start: true
 
 jwt_secret: "change-me-in-production"
